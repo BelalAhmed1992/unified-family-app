@@ -768,7 +768,10 @@ document.addEventListener('change',ev=>{const t=ev.target,d=t.dataset||{};if(d.f
 document.addEventListener('focusin',ev=>{const t=ev.target;if(t.dataset?.pp){const s=t.nextElementSibling;s.innerHTML=sugHTML(ui.cust?'':t.value,1);s.hidden=!s.innerHTML}});
 document.addEventListener('keydown',ev=>{if(ev.key==='Escape'){const o=$$('#modal .ov').pop();if(o){if(o===mdl)closeM();else o.remove()}}if(ev.key==='Enter'){if(ev.target.id==='pin')A.pinGo();if(ev.target.id==='fp'||ev.target.id==='fn')A.first();if(ev.target.id==='gs'){const f=$('#gsug [data-pick]');f?.click()}}});
 addEventListener('hashchange',()=>{ui.all=0;ui.gs='';render()});
-(async()=>{await store.open();const d=await store.get('db');if(d){db={...blank(),...d,settings:{...blank().settings,...d.settings}};const k='snap-'+today(),oldest=new Date();oldest.setDate(oldest.getDate()-8);for(const o of await store.keys())if(/^snap-\d{4}-/.test(o)&&o<'snap-'+dstr(oldest))await store.del(o);if(!await store.get(k))store.set(k,JSON.parse(JSON.stringify(db))).catch(()=>{})}navigator.storage?.persist?.();await window.Cloud?.boot();render();
+/* ينتظر تحميل cloud.js قبل البدء، وإلا ظهرت شاشة الجهاز الواحد بدل تسجيل الدخول على إنترنت بطيء */
+(async()=>{if(document.readyState==='loading')await new Promise(r=>document.addEventListener('DOMContentLoaded',r,{once:true}));
+ if(window.CLOUD?.url&&!window.Cloud){$('#app').className='gate';$('#app').innerHTML='<div class="card"><div class="in"><p class="b">لم يكتمل تحميل التطبيق. تأكد من الإنترنت ثم أعد المحاولة.</p><button class="btn p" onclick="location.reload()">إعادة المحاولة</button></div></div>';return}
+ await store.open();const d=await store.get('db');if(d){db={...blank(),...d,settings:{...blank().settings,...d.settings}};const k='snap-'+today(),oldest=new Date();oldest.setDate(oldest.getDate()-8);for(const o of await store.keys())if(/^snap-\d{4}-/.test(o)&&o<'snap-'+dstr(oldest))await store.del(o);if(!await store.get(k))store.set(k,JSON.parse(JSON.stringify(db))).catch(()=>{})}navigator.storage?.persist?.();await window.Cloud?.boot();render();
  if(/^https?:$/.test(location.protocol)&&window.HOSTED&&!NAT()){const l=document.createElement('link');l.rel='manifest';l.href='manifest.webmanifest';document.head.append(l);navigator.serviceWorker?.register('sw.js').catch(()=>{})}})();
 </script>
 <script src="cloud.js"></script></body></html>
