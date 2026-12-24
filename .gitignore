@@ -1,0 +1,18 @@
+node_modules/
+.DS_Store
+*.log
+
+# مفاتيح التوقيع والأسرار: لا تُرفع أبداً
+*.jks
+*.keystore
+*.p12
+*.mobileprovision
+key.properties
+.env
+.env.*
+
+# بيانات العائلة: نسخ احتياطية وكشوف
+بيانات*.json
+نسخة*.json
+*.xlsx
+*.csv

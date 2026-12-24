@@ -1,0 +1,25 @@
+{
+  "name": "unified-family-app",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "test": "node test/sync.test.mjs",
+    "web": "node test/web.mjs",
+    "check": "node test/check-connection.mjs",
+    "demo":"node test/mock-server.mjs",
+    "sync": "cap sync",
+    "android": "cap sync android && cap open android",
+    "ios": "cap sync ios && cap open ios"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/core": "^9.2.1",
+    "@capacitor/filesystem": "^9.0.0",
+    "@capacitor/ios": "^9.2.1",
+    "@capacitor/share": "^9.0.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.1",
+    "@electric-sql/pglite": "^0.6.4"
+  }
+}

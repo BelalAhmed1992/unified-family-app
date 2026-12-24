@@ -1,0 +1,280 @@
+// أجهزة وهمية تشغّل كود التطبيق نفسه مقابل قاعدة البيانات نفسها، ببيانات وهمية
+import vm from 'node:vm';import fs from 'node:fs';import path from 'node:path';import {backend,root} from './mock-server.mjs';
+const B=await backend();let fails=0;const ok=(n,c,x='')=>{if(!c)fails++;console.log((c?'PASS ':'FAIL ')+n,c?'':x)};
+const html=fs.readFileSync(path.join(root,'www/index.html'),'utf8'),i=html.indexOf('<script>window.HOSTED'),main=html.slice(i+8,html.indexOf('</script>',i)),cloud=fs.readFileSync(path.join(root,'www/cloud.js'),'utf8');
+async function device(disk={},cloudOn=true){
+ const el=()=>({style:{},dataset:{},classList:{toggle(){}},addEventListener(){},append(){},remove(){},click(){},focus(){},contains:()=>false,querySelector:()=>el(),querySelectorAll:()=>[],setAttribute(){}});
+ const D={online:true,loseReply:false,vals:{},disk};
+ const c={document:{...el(),documentElement:el(),body:el(),head:el(),activeElement:el(),createElement:el,getElementById:k=>k in D.vals?{value:D.vals[k]}:null},console:{log:console.log,error(){}},location:{hash:'#home',protocol:'file:'},navigator:{},addEventListener(){},scrollTo(){},scrollY:0,
+  setTimeout:(f,t)=>{const x=setTimeout(f,t);x.unref?.();return x},clearTimeout,setInterval:()=>0,AbortController,
+  localStorage:new Proxy(disk,{get:(o,k)=>k==='getItem'?x=>o[x]??null:k==='setItem'?(x,v)=>{o[x]=v}:k==='removeItem'?x=>{delete o[x]}:o[k]}),
+  TextEncoder,TextDecoder,Blob,URL,Response,FileReader:class{},CLOUD:cloudOn?{url:'http://x',key:'k'}:{},
+  fetch:async(u,o)=>{if(!D.online)throw new TypeError('offline');const[s,j]=await B.call(u,JSON.parse(o.body),o.headers.Authorization);if(D.loseReply&&u.includes('app_push')){D.loseReply=false;throw new TypeError('lost')}return{ok:s<300,status:s,text:async()=>j==null?'':JSON.stringify(j)}}};
+ c.window=c;vm.createContext(c);vm.runInContext(main,c);vm.runInContext(cloud,c);D.run=s=>vm.runInContext(s,c);
+ D.do=async(s)=>{D.run(s);await D.sync()};D.sync=async()=>{await D.run('Cloud.sync()');await D.run('Cloud.sync()')};
+ D.act=async(a,v={})=>{D.vals=v;await D.run(`A.${a}()`);await D.sync()};
+ D.run('ask=(a,b,c,f)=>f()');D.log=D.run('(()=>{const L=[];const o=toast;toast=(m,x)=>{L.push(m)};return L})()');
+ await new Promise(r=>setTimeout(r,120));return D}
+const acc=(n)=>({c_e:n+'@example.test',c_p:'test-pass-1'});
+
+// 1. المدير: جهاز فيه بيانات قديمة ينشئ عائلة فتُرفع
+const a=await device();
+a.run(`getPerson('شخص أول',{phone:'0590000001',nid:'111111111',family:true});db.tx.push({id:'t_old',date:'2026-01-01',time:'',dir:'in',amt:10,cur:'ILS',acc:'cash',book:'fund',cat:'receipt',pid:db.people[0].id,note:'',st:'ok',no:7})`);
+await a.act('cUp',{...acc('admin'),c_n:'المدير',c_c:''});
+ok('المدير يصل للوحة التحكم مباشرة',a.run('me?.admin===true&&me.name')==='المدير'&&a.run('location.hash')==='#home');
+ok('رفع بيانات الجهاز الأول',a.run('db.people.length')===1&&(await B.pg.query(`select count(*)::int n from app_records where coll='people'`)).rows[0].n===1,JSON.stringify([...a.log]));
+ok('رقم السند القديم لم يتغير',a.run(`db.tx[0].no`)===7);
+const code=a.run(`JSON.stringify(1)`)&&(await B.pg.query('select code from app_orgs')).rows[0].code;
+
+// 2. عضو جديد لا يرى شيئاً ثم يأخذ صلاحية البسطة
+const b=await device();await b.act('cUp',{...acc('seller'),c_n:'البائع',c_c:code.toLowerCase()});
+ok('المدعو ينضم تلقائياً لنفس العائلة',b.run('me?.name')==='البائع'&&(await B.pg.query('select count(*)::int n from app_orgs')).rows[0].n===1);
+const w=await device();await w.act('cUp',{...acc('wrong'),c_n:'غريب',c_c:'BADCODE'});ok('رمز خاطئ لا ينشئ عائلة',w.run('me')===null&&(await B.pg.query('select count(*)::int n from app_orgs')).rows[0].n===1);
+await w.act('cJoin',{c_c:code,c_n:'غريب'});ok('تصحيح الرمز يكمل الانضمام',w.run('me?.name')==='غريب');
+const o=await device();await o.act('cUp',{...acc('early'),c_n:'x1',c_c:''});const od=o.disk,ck='haj_hasan_unified_v1cloud',cs=JSON.parse(od[ck]);await B.pg.query('delete from app_orgs where id=$1',[cs.org]);od[ck]=JSON.stringify({access:cs.access,refresh:cs.refresh,exp:cs.exp,uid:cs.uid});
+const o2=await device(od);await new Promise(r=>setTimeout(r,300));ok('حساب عالق بالشاشة القديمة يفتح اللوحة تلقائياً',o2.run('me?.admin')===true);await B.pg.query('delete from app_orgs where id<>$1',[JSON.parse(a.disk[ck]).org]);
+ok('المنضم بلا صلاحيات لا يرى أشخاصاً ولا حركات',b.run('me&&db.people.length+db.tx.length')===0,JSON.stringify([...b.log]));
+const uid=B.users.get('seller@example.test').id,tokA=()=>JSON.parse(a.disk['haj_hasan_unified_v1cloud']).access,tokB=()=>JSON.parse(b.disk['haj_hasan_unified_v1cloud']).access;
+const rpc=(t,f,x)=>B.call('/rest/v1/rpc/'+f,x,t?'Bearer '+t:'');
+const perms=async(p,active=true)=>rpc(tokA(),'app_team_set',{p_user:uid,p_name:'البائع',p_admin:false,p_active:active,p_perms:p});
+await perms({stall:true});await b.sync();
+ok('بعد الصلاحية يرى الاسم دون الهوية',b.run('db.people.length')===1&&b.run('db.people[0].nid')===undefined);
+ok('البائع لا يرى حركة الصندوق',b.run('db.tx.length')===0);
+
+// 3. مزامنة بالاتجاهين وبدون إنترنت
+a.online=b.online=false;
+await a.do(`mutate('x',()=>{addTx({dir:'in',cat:'sale',amt:20,book:'stall',ref:'s1'});db.sales.push({id:'s1',date:today(),time:'10:00',cat:'c',amt:20,note:'',pay:'cash',pid:null})})`);
+await b.do(`mutate('x',()=>{const p=db.people[0].id;db.charges.push({id:'c1',book:'stall',pid:p,date:today(),amt:35,note:'دين'});addTx({dir:'in',cat:'receipt',amt:5,book:'stall',pid:p,id:'r1'})})`);
+ok('السند يبقى مؤقتاً بدون إنترنت',b.run(`db.tx.at(-1).no`)==='مؤقت');
+a.online=b.online=true;await a.sync();await b.sync();await a.sync();
+const sum=`JSON.stringify([cashOf({book:'stall'}),bookDue('stall')])`;
+ok('الجهازان متطابقان بعد عودة الإنترنت',a.run(sum)===b.run(sum)&&a.run(sum)==='[{"ILS":25},{"ILS":30}]',a.run(sum)+b.run(sum));
+ok('الخادم أعطى رقم السند التالي',a.run(`db.tx.find(t=>t.id==='r1').no`)===8&&b.run(`db.tx.find(t=>t.id==='r1').no`)===8);
+
+// 4. تعديل نفس الشخص من جهازين: حقلان مختلفان يبقيان، والبائع لا يمسح الهوية
+const s2=await device();await s2.act('cIn',acc('admin'));
+ok('جهاز ثانٍ لنفس الحساب ينزّل كل شيء',s2.run('db.people.length')===1&&s2.run('db.tx.length')===3&&s2.run('db.people[0].nid')==='111111111');
+a.online=s2.online=false;
+await a.do(`mutate('x',()=>{db.people[0].address='عنوان جديد'})`);await s2.do(`mutate('x',()=>{db.people[0].members=9})`);await b.do(`mutate('x',()=>{db.people[0].phone='0590000099';db.people[0].nid=''})`);
+a.online=s2.online=true;await a.sync();await s2.sync();await a.sync();
+const pj=`(p=>[p.address,p.members,p.phone,p.nid].join('|'))(db.people[0])`;
+ok('دمج التعديلات المتزامنة',a.run(pj)==='عنوان جديد|9|0590000099|111111111'&&a.run(pj)===s2.run(pj),a.run(pj)+' / '+s2.run(pj));
+
+// 5. ضياع رد الخادم لا يكرر الحركة
+a.loseReply=true;await a.do(`mutate('x',()=>addTx({dir:'out',cat:'expense',amt:3,book:'stall',id:'lost1'}))`);await a.sync();
+ok('لا تكرار عند انقطاع الرد',(await B.pg.query(`select count(*)::int n from app_records where id='lost1'`)).rows[0].n===1&&a.run(`db.tx.filter(t=>t.id==='lost1').length`)===1);
+
+// 6. الخادم يفرض الصلاحيات
+await b.sync();await a.do(`mutate('x',()=>addTx({dir:'in',cat:'receipt',amt:77,book:'stall',id:'big',pid:db.people[0].id}))`);await b.sync();
+await b.do(`mutate('x',()=>{db.tx.find(t=>t.id==='big').amt=1})`);await b.sync();await a.sync();
+ok('البائع لا يستطيع تعديل حركة غيره',a.run(`db.tx.find(t=>t.id==='big').amt`)===77&&b.run(`db.tx.find(t=>t.id==='big').amt`)===77);
+let r=await rpc(tokB(),'app_push',{p:[{c:'tx',id:'hack',base:0,d:{id:'hack',date:'2026-01-01',amt:5,book:'fund'}},{c:'people',id:'x"><img',base:0,d:{name:'x'}}]});
+ok('رفض الكتابة خارج الصلاحية والمعرفات الخبيثة',r[1].every(x=>x.s==='denied'),JSON.stringify(r));
+r=await rpc('','app_pull',{p_since:0});ok('الزائر بدون دخول مرفوض',r[0]===400&&/permission denied/.test(r[1].message),JSON.stringify(r));
+r=await rpc(tokB(),'app_team',{});ok('غير المدير لا يدير المستخدمين',/NOT_ADMIN/.test(r[1].message));
+const direct=await B.pg.transaction(async t=>{await t.exec('set local role authenticated');return t.query('select * from public.app_records')}).then(()=>false,()=>true);ok('الجداول مغلقة للوصول المباشر',direct);
+
+// 7. حذف شخص بينما جهاز آخر يسجل عليه حركة
+await a.do(`mutate('x',()=>getPerson('شخص ثان'))`);await b.sync();b.online=false;
+await b.do(`mutate('x',()=>db.charges.push({id:'c2',book:'stall',pid:db.people.find(p=>p.name==='شخص ثان').id,date:today(),amt:4,note:'د'}))`);
+await a.do(`mutate('x',()=>{db.people=db.people.filter(p=>p.name!=='شخص ثان')})`);b.online=true;await b.sync();await a.sync();
+ok('الشخص يرجع ولا يختفي دينه',a.run(`db.people.some(p=>p.name==='شخص ثان')`)&&a.run(`bookDue('stall').ILS`)===b.run(`bookDue('stall').ILS`));
+
+// 8. إعادة تشغيل التطبيق، وتراجع، ثم إيقاف العضو
+await a.do(`mutate('x',()=>addTx({dir:'out',cat:'expense',amt:2,book:'stall',id:'u1'}))`);await a.do(`undo()`);await b.sync();
+ok('التراجع يصل لكل الأجهزة',!b.run(`db.tx.some(t=>t.id==='u1')`)&&!a.run(`db.tx.some(t=>t.id==='u1')`));
+a.online=false;await a.do(`mutate('x',()=>addTx({dir:'out',cat:'expense',amt:6,book:'stall',id:'off1'}))`);await a.run('q');await new Promise(r=>setTimeout(r,50));
+const a2=await device(a.disk);await a2.sync();await b.sync();
+ok('تعديل بدون إنترنت ينجو من إغلاق التطبيق',b.run(`db.tx.some(t=>t.id==='off1')`));
+await perms({fund:true});await b.sync();ok('سحب صلاحية يمسح بياناتها من الجهاز',b.run(`db.tx.every(t=>t.book==='fund')&&db.tx.length`)===1,b.run('JSON.stringify(db.tx.map(t=>t.book))'));
+await perms({},false);await b.sync();ok('إيقاف العضو يمسح نسخته',b.run('me===null&&db.people.length')===0);
+r=await rpc(tokA(),'app_team_set',{p_user:B.users.get('admin@example.test').id,p_name:'المدير',p_admin:false,p_active:true,p_perms:{}});ok('لا يمكن إزالة آخر مدير',/LAST_ADMIN/.test(r[1]?.message||''));
+
+// 9. الأخطاء التي أُصلحت، بوضع الجهاز الواحد
+const l=await device({},false);
+l.run(`me={id:'u',name:'t',admin:true};db.users=[me]`);
+l.run(`IMP.family([{name:'اسم مكرر',nationalId:'111111111'},{name:'اسم مكرر',nationalId:'222222222'}])`);ok('استيراد شخصين بنفس الاسم',l.run('db.people.length')===2);
+l.run(`db.tx=[];addTx({dir:'in',cat:'receipt',amt:123,acc:'bank',book:'fund',pid:db.people[0].id});ui.rp='month'`);ok('المعلق لا يدخل بالتقرير',!l.run('V.reports()').includes('123 ₪'));ok('ترقيم محلي',l.run('db.tx[0].no')===1);
+l.run(`Object.assign(ui,{cart:[],amt:'50',pay:'jawwal',cat:'c'});A.saleSave();form=o=>o.save({pid:db.people[0].id});A.noT(db.tx.at(-1).id)`);ok('الحوالة التي لم تصل تصبح ديناً',l.run(`bookDue('stall').ILS`)===50&&l.run('db.sales[0].pay')==='debt');
+l.run(`globalThis.F=null;form=o=>{F=o};A.pay('')`);ok('القبض السريع له نشاط محدد',l.run('F.v.book')==='stall');
+await l.run(`save=async()=>false;ask=(a,b,c,f)=>f();A.wipe()`);await new Promise(r=>setTimeout(r,50));ok('لا مسح إذا فشلت النسخة الاحتياطية',l.run('db.people.length')===2);
+// 10. بضاعة البسطة: كرتونتان 10 كغم بـ100، والبيع 15 للكيلو
+const near=(x,y)=>Math.abs(x-y)<.011;
+const setup="globalThis.F=null;form=o=>{F=o};db.items=[{id:'k',cat:'c',name:'جبنة',unit:'kg',price:15},{id:'h',cat:'c',name:'علبة',price:5}];db.buys=[];db.sales=[];db.tx=[];db.charges=[];Object.assign(ui,{cart:[],amt:undefined,pay:'cash',cat:'c',kp:''})";
+l.run(setup);l.run("A.buy('k');F.save({how:'box',nb:2,per:10,cb:100,sell:15,pay:'part',paid:150,acc:'cash',date:today(),pid:'new:تاجر'})");
+ok('الشراء: المدفوع من الخزينة والباقي دين علينا',l.run("cashOf({book:'stall'}).ILS")===-150&&l.run("bookDue('stall','them').ILS")===50);
+l.run("A.cart('k');globalThis.X={price:15,amt:'10',w:'',q:''};Object.assign(X,F.change('amt',X))");ok('بـ10 شيكل = 667 غرام',l.run('X.w')===667);
+l.run("F.save({price:15,amt:10,w:667});A.cart('k');X={price:15,q:'w250'};Object.assign(X,F.change('q',X))");ok('الوقية = 3.75 شيكل',l.run('X.amt')===3.75);ok('السعر يُعدّل من الصنف فقط',l.run("!F.fields.some(f=>f.k==='price')"));
+l.run("F.save({price:12,amt:3,w:250});A.saleSave()");
+ok('الباقي والمباع والربح',near(l.run("stockOf('k').left"),19.083)&&near(l.run("stockOf('k').sq"),.917)&&near(l.run("stockOf('k').profit"),13-9.17),l.run("JSON.stringify(stockOf('k'))"));
+l.run("db.sales[0].amt=6.5");ok('الخصم على البيعة ينقص الربح',near(l.run("stockOf('k').profit"),6.5-9.17));l.run("db.sales[0].amt=13");
+l.run("A.buy('k');F.save({how:'box',nb:1,per:10,cb:200,sell:25,pay:'all',acc:'cash',date:'2099-01-01'})");ok('شراء أغلى يغيّر المتوسط ولا يغيّر ربح القديم',near(l.run("stockOf('k').avg"),(19.083*10+200)/29.083)&&near(l.run("stockOf('k').profit"),3.83));
+l.run("db.buys.pop();db.tx.pop();A.left('k');F.save({real:18.083,note:'تالف'})");ok('التالف يُخصم من الربح',l.run("stockOf('k').left")===18.083&&near(l.run("stockOf('k').profit"),3.83-10));
+l.run("A.cart('h');A.cart('h');A.saleSave()");ok('صنف بلا شراء لا يُحسب ربحاً وهمياً',l.run("stockOf('h').profit")===null&&l.run('stock().unknown')===10);
+l.run("ask=(a,b,c,f)=>f();db.items.push({id:'z',cat:'c',name:'z',price:1});A.itemDel('z');A.itemDel('k')");ok('صنف بلا حركات يُحذف، وصنف عليه حركات يُخفى وتبقى أرباحه',l.run("db.items.map(i=>i.id+(i.off?'*':'')).join()")==='k*,h'&&near(l.run("stockOf('k').profit"),3.83-10)&&l.run("stockView().includes('data-a=\"itemDel\"')"));
+l.run("ask=(a,b,c,f)=>f();A.buyDel(db.buys[0].id)");ok('حذف الشراء يعيد الخزينة والدين',l.run("db.tx.some(t=>t.cat==='purchase')")===false&&l.run("JSON.stringify(bookDue('stall','them'))")==='{}');
+for(const t of['pos','stock','log','debts'])try{l.run("ui.stall='"+t+"';V.stall()")}catch(x){ok('عرض البسطة '+t,false,x.message)}l.run('V.reports()');
+l.run("globalThis.IT=JSON.stringify(db.items);A.item('');globalThis.O=F.fields.find(f=>f.k==='cat').o.map(o=>o[0]).join();F.save({name:'لوز',unit:'kg',cat:'+',newCat:' مكسرات ',price:40,min:0});F=null;A.item('');F.save({name:'كاجو',unit:'kg',cat:'+',newCat:'مكسّرات',price:50,min:0})");ok('القسم يُختار من المسجل ولا يتكرر',l.run('O').endsWith(',+')&&l.run("db.items.slice(-2).every(i=>i.cat==='مكسرات'&&!('newCat' in i))"));l.run('db.items=JSON.parse(IT)');
+l.run(setup);l.run("db.items[1].cost=3;const sell=p=>{A.cart('h');A.cart('h');ui.pay=p;A.saleSave()};sell('cash')");
+ok('الكاش يُحسب مباشرة بسعر الشراء من الصنف',l.run('profitOf(today(),today()).net')===4&&l.run("cashOf({book:'stall'}).ILS")===10);
+l.run("sell('bank')");const z=()=>l.run("JSON.stringify([profitOf(today(),today()).net,profitOf(today(),today()).sales,cashOf({book:'stall'}).ILS,profitOf(today(),today()).wait])");
+ok('غير الكاش لا يُحسب قبل التأكيد',z()==='[4,10,10,10]',z());ok('شاشة التأكيد فيها زر وصلت',l.run("ui.stall='pend';V.stall().includes('data-a=\"okT\"')")&&l.run("ui.stall='log';ui.sd='';V.stall().includes('data-a=\"okT\"')"));
+l.run("me.admin=false;me.perms={stall:true}");ok('البائع لا يؤكد',l.run("ui.stall='pend';!V.stall().includes('data-a=\"okT\"')")&&(l.run("A.okT(db.tx.at(-1).id)"),l.run('db.tx.at(-1).st')==='pending'));l.run('me.admin=true');
+l.run("A.okT(db.tx.at(-1).id)");ok('بعد «وصلت» يدخل بكل الحسابات',z()==='[8,20,20,0]',z());
+l.run("A.left('h');F.save({real:7})");ok('أول جرد رصيد افتتاحي وليس ربحاً',l.run("stockOf('h').left")===7&&l.run('profitOf(today(),today()).net')===8);
+l.run("A.cart('h');Object.assign(ui,{pay:'debt',cust:db.people[0].id,part:'2',partAcc:'bank'});A.saleSave()");ok('دفعة الدين بالمحفظة لا تنقصه قبل التأكيد',l.run("bookDue('stall').ILS")===5);l.run("A.okT(db.tx.at(-1).id)");ok('وتنقصه بعد التأكيد',l.run("bookDue('stall').ILS")===3);
+l.run(setup);l.run("globalThis.last=()=>{const b=db.buys.at(-1);return JSON.stringify([b.qty,b.amt,stockOf(b.item).avg,stockOf(b.item).left])};globalThis.BP={pay:'all',acc:'cash',date:today()};A.buy('k');globalThis.vis=h=>F.fields.filter(f=>f.req&&f.if&&f.if({how:h,pay:'all'})).map(f=>f.k).join();globalThis.V1=[vis('kg'),vis('pc'),vis('box')].join('|');F.check({...BP,how:'kg',nk:'7.125',ck:'8'});F.save({...BP,how:'kg',nk:7.13,ck:8})");
+ok('الشراء بالكيلو بدون كراتين',l.run('V1')==='nk,ck|np,cp,got|nb,cb,per'&&l.run('last()')==='[7.125,57,8,7.125]',l.run('V1+last()'));
+l.run("A.buy('h');F.save({...BP,how:'pc',np:30,cp:2})");ok('الشراء بالعدد والبيع بالحبة',l.run('last()')==='[30,60,2,30]',l.run('last()'));
+l.run("db.buys=[];A.buy('k');F.save({...BP,how:'pc',np:4,cp:25,got:10})");ok('الشراء بالعدد والبيع بالكيلو',l.run('last()')==='[10,100,10,10]',l.run('last()'));
+l.run("A.buy('h');F.save({...BP,how:'kg',nk:5,ck:12,got:20})");ok('الشراء بالكيلو والبيع بالحبة',l.run('last()')==='[20,60,3,20]',l.run('last()'));l.run("ui.stall='stock';V.stall()");
+// 11. الكاشير: فاتورة، دفع جزئي، خصم، مصاريف، صافي ربح، جرد كامل، تصفير
+l.run(setup+";docModal=d=>{globalThis.D=d}");l.run("A.buy('h');F.save({how:'box',nb:1,per:10,cb:20,sell:5,pay:'all',acc:'cash',date:today()})");
+l.run("A.cart('h');A.cart('h');A.cart('h');A.cart('h');ui.amt='18';A.saleSave('inv')");
+ok('الفاتورة: رقم وخصم ومجموع',/^\d{6}-[A-Z]{3}-\d+$/.test(l.run('db.sales[0].no'))&&l.run("D.rows.at(-1).join()")==='خصم,,,-2 ₪'&&l.run('D.total[1]')==='18 ₪',l.run('JSON.stringify(D)'));
+l.run("A.cart('h');A.cart('h');Object.assign(ui,{pay:'debt',cust:'new:زبون',custT:'زبون',part:'4'});A.saleSave('inv')");
+ok('دفع جزئي: الباقي دين والمدفوع بالخزينة',l.run("bookDue('stall').ILS")===6&&l.run("cashOf({book:'stall'}).ILS")===2&&l.run('new Set(db.sales.map(s=>s.no)).size')===2);
+l.run("ui.part='99';ui.pay='debt';ui.cust=db.people.at(-1).id;ui.amt='5';A.saleSave()");ok('رفض دفعة أكبر من الفاتورة',l.run('db.sales.length')===2);
+l.run("A.stallExp();F.save({amt:3,kind:'مواصلات ونقل',acc:'cash',date:today()});addTx({dir:'out',cat:'withdraw',book:'stall',amt:50})");
+ok('صافي الربح: 28 مبيعات - 12 تكلفة - 3 مصاريف، والسحب لا يُحسب',l.run('profitOf(today(),today()).net')===13,l.run('JSON.stringify(profitOf(today(),today()))'));
+l.run("A.countAll();F.check({r_h:'3',r_k:''});F.save({})");ok('الجرد الكامل يعدّل المكتوب فقط',l.run("stockOf('h').left")===3&&l.run("stockOf('k').ev.length")===0&&l.run('profitOf(today(),today()).net')===11);
+l.run("A.saleDel(db.sales[1].id)");ok('حذف الفاتورة يحذف دينها ودفعتها',l.run("JSON.stringify(bookDue('stall'))")==='{}'&&l.run("db.tx.some(t=>t.cat==='receipt')")===false);
+for(const t of['pos','stock','log','debts','exp','pl'])try{l.run("ui.stall='"+t+"';V.stall()")}catch(x){ok('عرض الكاشير '+t,false,x.message)}
+l.run("db.tx.push({id:'keep',date:today(),dir:'in',amt:9,cur:'ILS',acc:'cash',book:'fund',cat:'income',st:'ok'});save=async()=>false;A.stallReset();F.save({delItems:true})");await new Promise(r=>setTimeout(r,50));ok('لا تصفير بلا نسخة احتياطية',l.run('db.items.length')===2);
+l.run("save=async()=>true;A.stallReset();F.save({delItems:true})");await new Promise(r=>setTimeout(r,80));ok('التصفير يمسح البسطة فقط',l.run('db.items.length+db.sales.length+db.buys.length')===0&&l.run('db.tx.map(t=>t.id).join()')==='keep'&&l.run("V.stall().includes('أضف أول صنف')||(ui.stall='pos',V.stall().includes('أضف أول صنف'))"));
+a2.run(setup.replace(/db\.sales=.*?charges=\[\];/,''));await a2.do("A.buy('k');F.save({how:'box',nb:1,per:10,cb:100,sell:15,pay:'all',acc:'cash',date:today()})");await s2.sync();
+ok('المشتريات تصل للجهاز الثاني',s2.run("stock().l.find(m=>m.i.id==='k')?.left")===10);
+await B.pg.exec("create or replace function public.app_me() returns jsonb language sql stable security definer set search_path='' as $$ select jsonb_build_object('id',m.user_id,'name',m.name,'admin',m.admin,'active',m.active,'perms',m.perms,'org',o.id,'orgName',o.name,'rev',o.rev,'code',o.code) from public.app_members m join public.app_orgs o on o.id=m.org_id where m.user_id=auth.uid() $$");
+await a2.sync();await a2.do("A.buy('k');F.save({how:'box',nb:1,per:5,cb:50,sell:15,pay:'all',acc:'cash',date:today()})");ok('قاعدة غير محدّثة: الشراء يبقى على الجهاز مع تنبيه',a2.run("stockOf('k').left")===15&&a2.run("stockView().includes('schema.sql')"));
+await B.pg.exec(fs.readFileSync(path.join(root,'supabase/schema.sql'),'utf8'));await a2.sync();await s2.sync();ok('بعد تحديث القاعدة يُرفع تلقائياً',s2.run("stockOf('k').left")===15);
+// فواتير المشتريات والمصاريف
+l.run(setup);l.run("me.admin=true;ui.stall='buys';V.stall();A.pinvL('k');F.check({how:'kg',nk:'2.125',ck:'8'});F.save({how:'kg',nk:2.13,ck:8});A.pinvL('h');F.check({how:'box',nb:'2',per:'12',cb:'24'});F.save({how:'box',nb:2,per:12,cb:24});globalThis.IM='data:image/jpeg;base64,AAAA';A.pinvS();globalThis.PV={pay:'part',paid:15,acc:'cash',pid:'new:تاجر جديد',date:today(),ino:' 778 ',img:IM};globalThis.E1=F.check({...PV,paid:'65'});F.save(PV)");
+const Q=x=>l.run('JSON.stringify('+x+')');
+ok('فاتورة مشتريات: صنفان ودفعة ودين واحد',Q("[db.buys.length,db.tx.length,db.charges.length,stockOf('k').left,stockOf('h').left,cashOf({book:'stall'}).ILS,bookDue('stall','them').ILS,ui.pinv.length]")==='[2,1,1,2.125,24,-15,50,0]'&&l.run('E1').includes('أقل من المجموع'),Q('[db.buys,db.tx,db.charges]'));
+ok('الفاتورة: الرقم على كل الأسطر والصورة مرة واحدة',Q("[buyGroups().length,db.buys.map(b=>b.ino),db.buys.filter(b=>b.img).length]")==='[1,["778","778"],1]');
+l.run("addTx({dir:'out',cat:'payout',book:'stall',pid:db.buys[0].pid,amt:20});IX=null");ok('السداد للتاجر ينقص باقي الفاتورة',Q('[buyGroups()[0].paid,buyGroups()[0].rem]')==='[35,30]',Q('buyGroups()'));
+l.run("ui.kp='';globalThis.H=V.stall();docModal=d=>{globalThis.DD=d};A.buyDoc(buyGroups()[0].k)");ok('عرض الفاتورة وصورتها',l.run("H.includes('778')&&H.includes('صورة الفاتورة')&&DD.rows.length===2&&DD.total[1]===f1(65)"));
+l.run("A.buy('k');globalThis.E2=F.check({how:'kg',nk:1,ck:1,pay:'all',pid:db.buys[0].pid,ino:'778'});globalThis.E3=F.check({how:'kg',nk:1,ck:1,pay:'all',pid:db.buys[0].pid,ino:''})");ok('رقم فاتورة مكرر لنفس التاجر مرفوض، والرقم اختياري',l.run('E2').includes('مسجلة سابقاً')&&l.run('E3')==='');
+l.run("A.docF('buys:'+buyGroups()[0].k);F.save({ino:'779',img:IM+'BB'})");ok('إضافة رقم أو صورة لاحقاً',Q("[db.buys.map(b=>b.ino),db.buys.map(b=>b.img||0)]")==='[["779","779"],["data:image/jpeg;base64,AAAABB",0]]',Q('db.buys'));
+l.run("A.delC?.(db.charges[0].id);A.buyDel(buyGroups()[0].k)");ok('حذف الفاتورة يحذف كل أصنافها ودفعتها ودينها',Q("[db.buys.length,db.charges.length,db.tx.filter(t=>t.cat==='purchase').length]")==='[0,0,0]');
+l.run("A.stallExp();F.save({amt:9,kind:'صيانة',acc:'cash',date:today(),ino:'55',img:IM});A.stallExp();F.save({amt:1,kind:'صيانة',acc:'cash',date:today(),ino:'',img:undefined});cashForm('expense','fund');globalThis.C1=F.fields.filter(f=>f.k==='ino')[0].if({cat:'aid'});F.save({cat:'expense',amt:4,cur:'ILS',book:'fund',acc:'cash',date:today(),note:'ق',ino:'56'})");
+ok('المصروف: الفاتورة اختيارية لكل الأنشطة',Q("[db.tx.filter(t=>t.cat==='expense').map(t=>[t.amt,t.ino||0,t.img?1:0]),C1]")==='[[[9,"55",1],[1,0,0],[4,"56",0]],false]'&&l.run("ui.stall='exp';V.stall().includes('صورة الفاتورة')"),Q('db.tx'));
+// حالة الأسرة والزوجات
+l.run("db.people=[];IX=null;personForm();globalThis.S1=F.fields.find(f=>f.k==='sts').o.map(o=>o[0]).join();globalThis.fl=(f,k)=>f.if({...F.v,...k});globalThis.S3=[{sts:'أعزب'},{sts:'متزوج',wn:'1'},{sts:'متزوج',wn:'3'}].map(k=>F.fields.filter(f=>/^wn\\d/.test(f.k)&&fl(f,k)).length).join();globalThis.B0={...F.v,name:'رجل وهمي',members:9,sts:'متزوج',wn:'2',wn1:'زوجة أولى',wd1:'111111111',wn2:'زوجة ثانية',notes:' ملاحظة '};globalThis.C2=[F.check({...B0,wn2:''}),F.check({...B0,wd2:'12'}),F.check({...B0,wd2:'111111111'}),F.check(B0)];F.save(B0);personForm(db.people[0])");
+const Z=x=>l.run('JSON.stringify('+x+')');
+ok('الحالات الخمس وعدد خانات الزوجات',l.run('S1')==='أعزب,متزوج,مطلق,أرملة,زوجة شهيد'&&l.run('S3')==='0,1,3',l.run('S1+S3'));
+ok('أكثر من زوجة تُحفظ وتُفتح للتعديل',Z("[db.people[0].wife,db.people[0].wifeId,db.people[0].notes,F.v.wn,F.v.wn2,F.v.wd1,F.v.wd2]")==='["زوجة أولى، زوجة ثانية","111111111، —","متزوج - ملاحظة","2","زوجة ثانية","111111111",""]',Z('db.people'));
+ok('فحص بيانات الزوجات',l.run("C2[0].includes('اسم الزوجة 2')&&C2[1].includes('9 أرقام')&&C2[2].includes('مكرر')&&!C2[3]"),Z('C2'));
+l.run("F.save({...F.v,wn:'1'})");ok('زوجة واحدة تُحفظ كما كانت سابقاً',Z("[db.people[0].wife,db.people[0].wifeId]")==='["زوجة أولى","111111111"]');
+ok('الملاحظات والحالات القديمة لا تضيع',Z("['مطلقة','متعدد الزوجات','مطلق/ة','أرملة، لديها أيتام','زوجة شهيد',''].map(n=>Object.values(stSplit(n)))")==='[["مطلقة",""],["متعدد الزوجات",""],["","مطلق/ة"],["أرملة","لديها أيتام"],["زوجة شهيد",""],["",""]]');
+l.run("db.people=[{id:'p1',name:'أ',family:true,region:'غزة',wife:'س، ص',wifeId:'—، 222222222',notes:'متزوج'},{id:'p2',name:'ب',family:true,region:'غزة',notes:'متعدد الزوجات'},{id:'p3',name:'ج',family:true,region:'غزة',notes:'متزوج',wife:'ع'},{id:'p4',name:'د',family:true,region:'غزة',notes:'زوجة شهيد'}];IX=null;globalThis.vf=x=>{ui.fs=x;V.family();return ui.vis.join()}");
+ok('التصفية حسب الحالة وتعدد الزوجات',Z("[vf('متعدد'),vf('*'),vf('متزوج'),vf('زوجة شهيد'),vf('')]")==='["p1,p2","p1,p2,p4","p1,p3","p4","p1,p2,p3,p4"]',Z("[vf('متعدد'),vf('*'),vf('متزوج')]"));
+ok('هوية كل زوجة تبقى لصاحبتها',Z('wivesOf(db.people[0])')==='[{"n":"س","d":""},{"n":"ص","d":"222222222"}]');
+{const rows=l.run('famRows(db.people)');l.run('globalThis.IMX=null;useImport=x=>{IMX=x}');l.X=rows;l.run('globalThis.rs=readSheet;readSheet=async()=>famRows(db.people).map(r=>r.map(String))');await l.run("xlFile({name:'x.xlsx'})");ok('تصدير واستيراد إكسل يحفظ الزوجات',Z("[IMX[0][1][0].wifeName,IMX[0][1][0].wifeId]")==='["س، ص","—، 222222222"]',Z('IMX'));l.run('readSheet=rs')}
+// أبناء كل زوجة
+l.run("db.people=[];IX=null;personForm();F.save({...F.v,name:'أب وهمي',members:6,sts:'متزوج',wn:'2',wn1:'أمل',wd1:'111111111',wn2:'سعاد',wd2:''});globalThis.D=db.people[0].id;A.depM(D+':0');F.save({...F.v,name:'ابن أمل'});A.depM(D+':1');F.save({...F.v,name:'بنت سعاد',rel:'ابنة'});A.dep(D);globalThis.M0=F.v.mom;F.save({...F.v,name:'ابن سابق',mom:'+',momN:'هند'});A.dep(D);F.save({...F.v,name:'جدة',rel:'أم',mom:'أمل'})");
+ok('بعد الإضافة تُفتح صفحة الشخص',l.run("location.hash.replace('#','')==='person/'+D"));
+ok('كل ابن مع أمه',Z("[M0,db.people[0].deps.map(d=>[d.name,d.mom||''])]")==='["",[["ابن أمل","أمل"],["بنت سعاد","سعاد"],["ابن سابق","هند"],["جدة",""]]]',Z('db.people[0].deps'));
+const KV=()=>l.run("kidsView(P(D)).replace(/<[^>]+>/g,' ').replace(/\\s+/g,' ')");
+{const v=KV();ok('الصفحة تعرض أبناء كل زوجة',v.includes('أبناء أمل (1)')&&v.includes('أبناء سعاد (1)')&&v.includes('أبناء هند (ليست ضمن الزوجات) (1)')&&v.includes('أفراد آخرون (1)'),v)}
+l.run("db.people.push({id:'kid',name:'ابن له سجل',family:true,region:'غزة',father:D});IX=null");ok('ابن له سجل مستقل ينتظر تحديد أمه',KV().includes('أبناء لم تُحدد أمهم (1)'));l.run("A.depMom(D+':kid');F.save({mom:'سعاد'})");ok('تحديد أم الابن المسجل',KV().includes('أبناء سعاد (2)')&&!KV().includes('لم تُحدد أمهم'),KV());
+l.run("personForm(P(D));F.save({...F.v,wn1:'أمل محمد'})");ok('تصحيح اسم الزوجة يتبعه أبناؤها',l.run("P(D).deps[0].mom")==='أمل محمد'&&l.run("P(D).deps.find(d=>d.pid).mom")==='سعاد');
+l.run("personForm(P(D));F.save({...F.v,wn:'1',wn1:'سعاد',wd1:''})");ok('حذف زوجة لا يضيع أبناءها ولا ينقلهم',l.run("P(D).deps[0].mom")==='أمل محمد'&&KV().includes('أبناء أمل محمد (ليست ضمن الزوجات) (1)')&&KV().includes('أبناء سعاد (2)'),KV());
+l.run("A.depEd(D+':1');F.save({...F.v,name:'بنت معدلة'})");ok('تعديل فرد',l.run("P(D).deps[1].name+P(D).deps[1].mom")==='بنت معدلةسعاد');
+l.run("personForm(P(D));globalThis.B1=[F.check({...F.v,birth:'2999-01-01'}),F.check({...F.v,wb1:'1800-01-01'})];F.save({...F.v,birth:'1980-05-01',wn:'2',wn1:'سعاد',wn2:'ليلى',wd2:'333333333',wb2:'1990-02-03',phone:'0590000009'});personForm(P(D));globalThis.B2=[F.v.birth,F.v.wb1,F.v.wb2]");
+ok('تاريخ الميلاد لرب الأسرة والزوجات',Z('[B1.filter(Boolean).length,B2]')==='[2,["1980-05-01","","1990-02-03"]]',Z('[B1,B2]'));
+{const r=l.run("JSON.stringify(memRows([P(D)]).map(r=>[r[1],r[2],r[4],r[6],r[9]]))");l.run("globalThis.MR=memRows([P(D)])");ok('الكشف سطر لكل فرد',l.run("MR.length===1+1+2+5&&MR.every(r=>r.length===13)&&MR[1][2]==='رب الأسرة'&&MR[1][4]==='1980-05-01'&&MR[3][1]==='ليلى'&&MR[3][4]==='1990-02-03'&&MR.slice(1).every(r=>r[7]==='أب وهمي')"),r);
+ ok('ابن له أسرة في الكشف لا يُكرر',l.run("memRows([P(D),P('kid')]).filter(r=>r[1]==='ابن له سجل').length")===1);
+ ok('سطر التاريخ لا يظهر كفرد',l.run("!kidsOf(P(D)).some(d=>d.meta)&&!kidsView(P(D)).includes('undefined')"));
+ l.run("globalThis.rs=readSheet;readSheet=async()=>MR.map(r=>r.map(String));globalThis.IMX=null;globalThis.ui0=useImport;useImport=x=>{IMX=x}");await l.run("xlFile({name:'x.xlsx'})");l.run("globalThis.keepP=db.people;db.people=[];IMP.family(IMX[0][1])");
+ ok('استيراد الكشف يرجع الأسرة بأفرادها وتواريخها',l.run("db.people.length===1&&JSON.stringify(memRows(db.people).map(r=>r.map(String)))===JSON.stringify(MR.map(r=>r.map((c,i)=>String(c).replace('ابن / ابنة','ابن')))).replace('x','x')")||l.run("JSON.stringify(memRows(db.people).slice(1).map(r=>r[1]+r[2]+r[4]+r[6]).sort())===JSON.stringify(MR.slice(1).map(r=>r[1]+r[2].replace('ابن / ابنة','ابن')+r[4]+r[6]).sort())"),Z('[memRows(db.people),MR]'));
+ l.run("IMP.family(IMX[0][1])");ok('إعادة الاستيراد لا تكرر الأفراد',l.run("db.people.length===1&&memRows(db.people).length===MR.length"));l.run("db.people=keepP;IX=null;readSheet=rs");
+ ok('تواريخ إكسل بصيغ مختلفة',Z("['2001-05-30','30/5/2001','37041','','نص','2001'].map(dISO)")==='["2001-05-30","2001-05-30","2001-05-30","","",""]',Z("['2001-05-30','30/5/2001','37041','','نص','2001'].map(dISO)"))}
+l.run("db.people.push({id:'w1',name:'أرملة وهمية',family:true,notes:'أرملة'});IX=null;A.dep('w1')");ok('الأرملة: أبناؤها لها بلا سؤال عن الأم',l.run("!F.fields.some(f=>f.k==='mom')"));
+l.run("db.people=[]");
+// التقرير
+l.run(setup);l.run("me.admin=true;db.buys=[];db.sales=[];db.tx=[];db.charges=[];db.items=[{id:'k',name:'خيار',cat:'خضار',price:15,unit:'kg'},{id:'h',name:'بيض',cat:'ألبان',price:2,unit:'pc',cost:1}];addTx=o=>db.tx.push({st:'ok',date:today(),time:'10:00',...o});db.buys.push({id:'b1',item:'k',date:'2020-01-01',time:'08:00',how:'kg',n:20,cost:10,qty:20,amt:200,paid:200});const S=(id,date,pay,items,amt)=>db.sales.push({id,no:'N-'+id,date,time:'09:00',cat:'x',amt,note:'',pay,pid:null,items,by:'ب'});S('r1','2020-01-05','cash',[['خيار',.4,15,'k',6],['بيض',3,2,'h',6]],11);S('r2','2020-01-06','cash',[],7);S('r3','2020-01-06','bank',[['خيار',1,15,'k',15]],15);S('r4','2020-02-01','cash',[['خيار',2,15,'k',30]],30);db.tx.push({id:'z',cat:'sale',ref:'r3',st:'pending',book:'stall',dir:'in',amt:15,date:'2020-01-06',acc:'bank'});globalThis.RP=stallRep('all','2020-01-01','2020-01-31')");
+const J=x=>l.run('JSON.stringify('+x+')');
+ok('التقرير: المتبقي الآن',J("RP.secs[0].rows.find(r=>r[0]==='خيار')")==='["خيار","خضار",[16.6,"كغم"],10,15,166,249]',J('RP.secs[0].rows'));
+ok('التقرير: مجموع التفاصيل = مجموع الأصناف = المبيعات',J("[RP.secs[1].total[2],r2(RP.secs[1].rows.reduce((s,r)=>s+r[2],0)),RP.secs[2].total[5],r2(RP.secs[2].rows.reduce((s,r)=>s+r[5],0)),RP.sum[0][1]]")==='[18,18,18,18,18]',J('RP'));
+ok('التقرير: الخصم سطر وغير المؤكد منفصل والفترة صحيحة',J("[RP.secs[2].rows.filter(r=>r[2]==='خصم').length,RP.secs[2].rows.length,RP.secs[3].total[5],RP.secs.length]")==='[1,4,15,4]',J('RP.secs[2].rows'));
+ok('التقرير: الأقسام حسب الاختيار',J("[stallRep('left','0000','9999').secs.length,stallRep('sold','2020-02-01','2020-02-28').secs.map(k=>k.name).length]")==='[1,2]');
+ok('ملف Excel: كل الأسطر بعدد أعمدة العنوان',l.run("repSheets(RP).slice(1).every(k=>k.rows.every(r=>r.length===k.rows[0].length))&&xlsx(repSheets(RP)).size>1000"));
+{const p=Buffer.from(await l.run("pdfFile([{w:1,h:1,b:new Uint8Array(9)},{w:1,h:1,b:new Uint8Array(5)}])").arrayBuffer()).toString('latin1'),x=+p.match(/startxref\n(\d+)/)[1],o=[...p.slice(x).matchAll(/(\d{10}) 00000 n/g)].map(m=>+m[1]);ok('ملف PDF: الفهرس يشير لكل عنصر',p.startsWith('%PDF')&&p.slice(x,x+4)==='xref'&&o.length===8&&o.every((q,i)=>p.slice(q).startsWith((i+1)+' 0 obj')))}
+// 12. صلاحية تأكيد الحوالات مستقلة
+const join=async(n,p)=>{const d=await device();await d.act('cUp',{...acc(n),c_n:n+' تجربة',c_c:code});await rpc(tokA(),'app_team_set',{p_user:B.users.get(n+'@example.test').id,p_name:n+' تجربة',p_admin:false,p_active:true,p_perms:p});await d.sync();return d};
+const ac=await join('account',{stall:true,confirm:true}),ed=await join('editor',{stall:true,del:true}),se=await join('plain',{stall:true});
+await se.do("mutate('x',()=>{for(const n of[1,2,3]){db.sales.push({id:'ws'+n,date:today(),time:'10:00',cat:'c',amt:n,note:'',pay:'bank',pid:null,items:[]});addTx({id:'wt'+n,dir:'in',cat:'sale',book:'stall',amt:n,acc:'bank',ref:'ws'+n})}})");
+await ac.sync();await ed.sync();const stt=async i=>(await B.pg.query("select data->>'st' s from app_records where id=$1",[i])).rows[0].s;
+await ed.do("mutate('x',()=>{db.tx.find(t=>t.id==='wt1').st='ok'})");await se.do("mutate('x',()=>{db.tx.find(t=>t.id==='wt1').st='ok'})");
+ok('من يملك التعديل فقط أو البائع لا يؤكد حتى بتجاوز الواجهة',await stt('wt1')==='pending'&&ed.run('canOk()')===false&&se.run("db.tx.find(t=>t.id==='wt1').st")==='pending');
+await se.do("mutate('x',()=>addTx({id:'wt9',dir:'in',cat:'sale',book:'stall',amt:5,acc:'bank',st:'ok'}))");ok('لا يمكن تسجيل حوالة مؤكدة مباشرة',(await B.pg.query("select 1 from app_records where id='wt9'")).rows.length===0);
+await ac.do("A.okT('wt1')");ok('المحاسب يؤكد',await stt('wt1')==='ok');
+await ac.do("form=o=>o.save({pid:'new:مدين جديد'});A.noT('wt2')");await se.sync();ok('المحاسب يحوّل ما لم يصل إلى دين',await stt('wt2')==='rejected'&&se.run("db.sales.find(s=>s.id==='ws2').pay")==='debt'&&se.run("bookDue('stall').ILS")===ac.run("bookDue('stall').ILS"),JSON.stringify([...ac.log]));
+await ac.do("mutate('x',()=>{db.tx.find(t=>t.id==='wt3').amt=99})");await ac.do("mutate('x',()=>{db.sales=db.sales.filter(s=>s.id!=='ws3')})");
+ok('المحاسب لا يعدّل المبلغ ولا يحذف',(await B.pg.query("select 1 from app_records where (id='wt3' and (data->>'amt')::numeric=3) or (id='ws3' and not deleted)")).rows.length===2);
+await ed.do("mutate('x',()=>{db.tx.find(t=>t.id==='wt3').amt=4})");ok('ومن يملك التعديل يعدّل المبلغ',(await B.pg.query("select data->>'amt' a from app_records where id='wt3'")).rows[0].a==='4');
+await se.do("mutate('x',()=>{db.items.length||db.items.push({id:'pi',name:'ص',cat:'c',unit:'kg',price:5})});buySave([{item:db.items[0].id,how:'kg',n:1,cost:2,per:0,qty:1,amt:2},{item:db.items[0].id,how:'kg',n:1,cost:3,per:0,qty:1,amt:3}],{pay:'debt',pid:'new:مورد مزامنة',date:today(),ino:'S1',img:'data:image/jpeg;base64,QUJD'})");await ac.sync();
+ok('الفاتورة وصورتها تصل لباقي الأجهزة',ac.run("(g=>g?.l.length===2&&g.rem===5&&g.img?.img==='data:image/jpeg;base64,QUJD')(buyGroups().find(g=>g.h.ino==='S1'))")===true,JSON.stringify([...se.log]));
+// 13. حساب لكل فرد: يقرأ بياناته فقط
+await a2.sync();await a2.do("mutate('x',()=>{db.people.push({id:'fa',name:'رب أسرة تجربة',family:true,phone:'0590000055',nid:'444444444',region:'غزة',wife:'زوجة أولى، زوجة ثانية',wifeId:'555555555، 666666666',notes:'متزوج - ملاحظة سرية للإدارة',fund:{from:'2020-01',to:'2020-02',fees:[{from:'2020-01',v:10}]},deps:[{name:'ولد تجربة',rel:'ابن',birth:'2010-01-01',nid:'777777777',mom:'زوجة أولى'},{meta:1,birth:'1980-01-01',wb:['1981-01-01','1982-02-02']}]},{id:'fz',name:'شخص غيره',family:true,nid:'888888888'});addTx({id:'ftx',dir:'in',cat:'receipt',book:'fund',pid:'fa',amt:5,note:'دفعته'});addTx({id:'ztx',dir:'in',cat:'receipt',book:'fund',pid:'fz',amt:9,note:'دفعة غيره'});db.charges.push({id:'fch',book:'stall',pid:'fa',date:today(),amt:30,note:'دين له'},{id:'zch',book:'stall',pid:'fz',date:today(),amt:40,note:'دين غيره'})})");
+a2.run("globalThis.MD='';modal=(t,b)=>{MD=t+b}");const PW=x=>a2.run("((m=>m?m.slice(1):[])(MD.match(/num[^>]*>(\\d+)<[\\s\\S]*num[^>]*>([1-9]{8})</))).join()").split(',');
+const cd=async(x,ph)=>{a2.run("MD='';form=o=>{globalThis.F=o}");await a2.run("A.acN('"+x+"')");if(ph)await a2.run("F.save({phone:'"+ph+"'})");return PW()};
+const newAcc=async([ph,pw])=>{const d=await device();await d.act('cIn',{c_e:ph,c_p:pw});await d.sync();return d};const mid=ph=>B.pg.query('select id from auth.users where email=$1',[ph+'@phone.invalid']).then(r=>r.rows[0]?.id);
+const hc=await cd('fa:h'),hd=await newAcc(hc),own=hd.run("V.mine()"),raw=()=>JSON.stringify(Object.entries(hd.disk));
+ok('إنشاء الحساب برقم جواله بضغطة ويدخل فوراً',hc[0]==='0590000055'&&/^[1-9]{8}$/.test(hc[1])&&hd.run("me.name+me.link.pid+Cloud.viewer()")==='رب أسرة تجربةfatrue',JSON.stringify([...hd.log]));
+ok('يرى بياناته وأسرته وحساباته',['444444444','زوجة ثانية','ولد تجربة','1980-01-01','دين له','دفعته'].every(x=>own.includes(x))&&own.includes('45 ₪'),own);
+ok('لا يصل لجهازه أي شيء عن غيره ولا ملاحظات الإدارة',!/شخص غيره|888888888|دفعة غيره|دين غيره|سرية/.test(raw()+own)&&hd.run("db.people.length+db.tx.length+db.charges.length+db.books.length")===0);
+ok('شاشته بلا أي زر تعديل',!/data-a=/.test(own.replace(/data-a="(back|cPw)"/g,''))&&hd.run("navs().map(n=>n[0]).join()")==='mine',(own.match(/data-a="\w+"/g)||[]).join());
+ok('العرض لا يغيّر حالة التطبيق',hd.run("me.admin===false&&RO===false&&db.people.length===0"));
+const tk=d=>JSON.parse(d.disk[ck]).access;let zr=await rpc(tk(hd),'app_push',{p:[{c:'people',id:'fa',base:0,d:{id:'fa',name:'مخترق'}},{c:'tx',id:'hx',base:0,d:{id:'hx',date:'2026-01-01',amt:1,book:'fund',pid:'fa'}},{c:'log',id:'lx',base:0,d:{id:'lx',m:'x'}},{c:'charges',id:'fch',base:0,del:true}]});
+ok('الخادم يرفض أي كتابة من القارئ',zr[1].every(x=>x.s==='denied'||x.s==='conflict')&&(await B.pg.query("select 1 from app_records where id in('hx','lx') or data->>'name'='مخترق' or (id='fch' and deleted)")).rows.length===0,JSON.stringify(zr));
+zr=await rpc(tk(hd),'app_pull',{p_since:0});ok('السحب العام لا يعطيه إلا إعدادات العنوان',zr[1].rows.every(x=>x.c==='settings'),JSON.stringify(zr[1].rows.map(x=>x.c)));
+ok('القارئ لا يصدر رموزاً ولا يغيّر صلاحياته',/NOT_ADMIN/.test((await rpc(tk(hd),'app_account',{p_phone:'0590000077',p_pid:'fz'}))[1].message)&&/NOT_ADMIN/.test((await rpc(tk(hd),'app_team_set',{p_user:await mid('0590000055'),p_name:'xx',p_admin:true,p_active:true,p_perms:{}}))[1].message));
+ok('دالة داخلية مغلقة',/permission denied/.test((await rpc(tk(hd),'app_who',{p_org:JSON.parse(a.disk[ck]).org,p_pid:'fz',p_k:''}))[1]?.message||''));
+ok('كلمة المرور محفوظة مشفّرة فقط',(await B.pg.query('select encrypted_password p from auth.users where email=$1',['0590000055@phone.invalid'])).rows[0].p.startsWith('$2a$10$')&&!JSON.stringify((await B.pg.query('select * from app_records')).rows).includes(hc[1]));
+const ar=await newAcc(['٠٥٩٠٠٠٠٠٥٥',hc[1].replace(/\d/g,x=>'٠١٢٣٤٥٦٧٨٩'[x])]);ok('الدخول بأرقام عربية',ar.run('me?.name')==='رب أسرة تجربة');const br=await newAcc(['+970590000055','11111111']);ok('كلمة خاطئة لا تدخل',br.run('me')===null);
+// تغيير كلمة المرور
+hd.run("form=o=>{globalThis.F=o}");await hd.run("A.cPw()");ok('التنبيه للكلمة الأولى',own.includes('غيّرها'));
+ok('رفض الكلمات السهلة والقصيرة وغير المتطابقة',hd.run("['1234','123456789','11111111','0590000055','87654321'].every(x=>F.check({a:x,b:x}))&&!!F.check({a:'27418365',b:'27418366'})&&!F.check({a:'27418365',b:'27418365'})"));
+await hd.run("F.save({old:'99999999',a:'27418365',b:'27418365'})");ok('لا تتغير دون الكلمة الحالية',(await newAcc(['0590000055','27418365'])).run('me')===null);
+await hd.run("F.save({old:'"+hc[1]+"',a:'27418365',b:'27418365'})");const n1=await newAcc(['0590000055','27418365']),n0=await newAcc(hc);ok('تغيير كلمة المرور يعمل وتتوقف القديمة',n1.run('me?.name')==='رب أسرة تجربة'&&n0.run('me')===null&&!hd.run("V.mine()").includes('غيّرها'),JSON.stringify([...hd.log]));
+await a2.sync();ok('من له حساب لا يُنشأ له حساب ثانٍ',(await cd('fa:h'))[0]===''&&(await B.pg.query("select count(*)::int n from app_members where pid='fa' and k=''")).rows[0].n===1);
+ok('رقم مستخدم لشخص آخر مرفوض',(await cd('fa:w:1','0590000055'))[0]==='');
+const wd=await newAcc(await cd('fa:w:1','0590000061')),wv=wd.run('V.mine()');ok('الزوجة ترى بياناتها وحدها',wd.run('me.name')==='زوجة ثانية'&&['666666666','1982-02-02','رب أسرة تجربة'].every(x=>wv.includes(x))&&!/555555555|444444444|777777777|دين له/.test(wv+JSON.stringify(Object.entries(wd.disk))),wv);
+const sd=await newAcc(await cd('fa:d:0','0590000062')),sv=sd.run('V.mine()');ok('الابن يرى بياناته وحدها',['777777777','2010-01-01','زوجة أولى'].every(x=>sv.includes(x))&&!/444444444|555555555|دين له/.test(sv+JSON.stringify(Object.entries(sd.disk))),sv);
+a2.run("form=o=>{globalThis.F=o};personForm(P('fa'))");await a2.do("F.save({...F.v,wn:'1',wn1:'زوجة ثانية',wd1:'666666666',wb1:'1982-02-02'})");await wd.sync();ok('حذف زوجة لا يعطي حسابها لغيرها',wd.run("V.mine()").includes('666666666'));
+await a2.do("A.depEd('fa:0');F.save({...F.v,birth:'2011-11-11'})");await sd.sync();ok('تعديل المدير يصل للابن ويبقى حسابه',sd.run("V.mine()").includes('2011-11-11'),sd.run("V.mine()"));
+await a2.do("personForm(P('fa'));F.save({...F.v,wn1:'امرأة أخرى',wd1:'999999999'})");await wd.sync();ok('استبدال الزوجة يوقف حساب السابقة',wd.run("V.mine()").includes('لم يعد موجوداً')&&!JSON.stringify(Object.entries(wd.disk)).includes('999999999'));
+await rpc(tokA(),'app_team_set',{p_user:await mid('0590000055'),p_name:'رب أسرة تجربة',p_admin:false,p_active:true,p_perms:{fund:true}});await hd.sync();
+ok('صلاحية من المدير تفتح القسم وتبقى «بياناتي»',hd.run("!Cloud.viewer()&&navs().map(n=>n[0]).join()")==='home,fund,mine'&&hd.run("V.mine()").includes('دين له')&&hd.run("db.charges.length")===0);
+await hd.do("mutate('x',()=>addTx({id:'hok',dir:'in',cat:'receipt',book:'fund',pid:'fa',amt:5}))");ok('ويستطيع الإضافة في قسمه فقط',(await B.pg.query("select 1 from app_records where id='hok'")).rows.length===1);
+a2.run("MD=''");a2.run("team0=null");await a2.run("Cloud.usersHTML()");await new Promise(r=>setTimeout(r,60));await a2.run("A.acR('"+await mid('0590000055')+"')");await a2.run("F.save({phone:'0590000056'})");const rs=PW();
+const o1=await newAcc(['0590000055','27418365']),o3=await newAcc(rs);ok('كلمة جديدة من المدير مع تغيير الرقم',rs[0]==='0590000056'&&o1.run('me')===null&&o3.run('me?.name')==='رب أسرة تجربة',rs.join());
+ok('إصدار كلمة جديدة يُنهي الجلسات القديمة',(await B.call('/auth/v1/token?grant_type=refresh_token',{refresh_token:JSON.parse(hd.disk[ck]).refresh}))[0]===400);
+// مستخدم للعمل برقم جواله، ثم ربطه بسجله
+await a2.run("A.acS()");a2.run("MD=''");await a2.run("F.save({name:'محاسب جديد',phone:'0590000070',p_stall:true})");const wk=PW(),wkd=await newAcc(wk);ok('إضافة مستخدم للعمل بصلاحياته',wkd.run("me.name+can('stall')+can('fund')")==='محاسب جديدtruefalse',wk.join());
+await cd('fz:h','0590000070');await wkd.sync();ok('نفس الرقم يُربط بسجله دون حساب ثانٍ',wkd.run("me.link?.pid+can('stall')")==='fztrue');
+ok('المدير بالبريد لا تُغيَّر كلمته من هنا',/EMAIL_ACCOUNT/.test((await rpc(tokA(),'app_account',{p_phone:'0590000088',p_user:B.users.get('admin@example.test').id}))[1].message));
+// إنشاء حساب للكل
+await a2.do("mutate('x',()=>{db.people.push({id:'g1',notes:'متزوج',name:'جماعي أول',family:true,phone:'0590000081'},{id:'g2',notes:'مطلق - ملاحظة',name:'جماعي ثان',family:true,phone:'0590000082'},{id:'g3',notes:'أرملة',name:'جماعي مكرر',family:true,phone:'0590000081'},{id:'s1',name:'أعزب أول',notes:'أعزب - ملاحظة',family:true,phone:'0590000091'},{id:'s2',name:'بلا حالة',family:true,phone:'0590000092'},{id:'g4',notes:'متزوج',name:'جماعي بلا رقم',family:true},{id:'g5',name:'ليس من العائلة',phone:'0590000085'})})");
+const tm=async()=>{a2.run("A.cTeam()");a2.run("Cloud.usersHTML()");await new Promise(r=>setTimeout(r,120))};await tm();
+ok('زر إنشاء حساب للكل ظاهر',/data-a="acAll"/.test(a2.run("Cloud.usersHTML()")));
+a2.run("MD='';ask=(t,m,y,f)=>{globalThis.GO=f()};SV=null;save=(b,n)=>{SV=n};xlsx=s=>{globalThis.XR=s[0].rows}");a2.run("A.acAll()");await a2.run("GO");
+const lst=a2.run("MD"),pwOf=n=>(lst.match(new RegExp(n+'[\\s\\S]*?كلمة المرور: <b>([1-9]{8})'))||[])[1];
+ok('أُنشئت حسابات أصحاب الأرقام بكلمات مختلفة',!!pwOf('جماعي أول')&&!!pwOf('جماعي ثان')&&pwOf('جماعي أول')!==pwOf('جماعي ثان'),lst);
+ok('الرقم المكرر يظهر بسببه ولا يوقف الباقي',/لم يُنشأ لهم حساب[\s\S]*جماعي مكرر/.test(lst)&&!/ليس من العائلة|جماعي بلا رقم/.test(lst),lst);
+const g2=await newAcc(['0590000082',pwOf('جماعي ثان')]);ok('صاحب الحساب الجماعي يدخل ويقرأ فقط',g2.run("me?.link?.pid+Cloud.viewer()")==='g2true');
+a2.run("A.acX()");ok('كشف الحسابات Excel',a2.run("XR.some(r=>r[0]==='جماعي أول'&&r[1]==='0590000081'&&/^[1-9]{8}$/.test(r[2]))"));
+ok('كلمات المرور لا تُحفظ على جهاز المدير',!JSON.stringify(Object.entries(a2.disk)).includes(pwOf('جماعي أول')));
+const nm=()=>B.pg.query('select count(*)::int n from app_members').then(r=>r.rows[0].n),n9=await nm();
+await a2.do("mutate('x',()=>{P('g3').phone='0590000083';db.people.push({id:'g6',notes:'زوجة شهيد',name:'جماعي سادس',family:true,phone:'0590000086'})})");await tm();a2.run("A.acAll()");a2.online=false;await a2.run("GO");
+ok('انقطاع الإنترنت يوقف بوضوح ولا ينشئ شيئاً',a2.run("MD").includes('توقف الإنشاء')&&await nm()===n9,a2.run("MD"));
+a2.online=true;await tm();a2.run("A.acAll()");await a2.run("GO");ok('إعادة الضغط تكمل الباقي دون تكرار',await nm()===n9+2&&(await B.pg.query("select pid from app_members where pid like 'g%' group by pid having count(*)>1")).rows.length===0,a2.run("MD"));
+ok('التحية حسب الوقت',a2.run("[[0,5],[8,30],[11,59],[12,0],[18,7],[23,59]].map(([h,m])=>{const x=hello(new Date(2026,11,24,h,m));return x.g.slice(0,4)+x.t}).join('|')")==='صباح12:05 ص|صباح8:30 ص|صباح11:59 ص|مساء12:00 م|مساء6:07 م|مساء11:59 م'&&a2.run("hello(new Date(2026,11,24,8)).d").startsWith('الخميس، 24 '),a2.run("hello(new Date(2026,11,24,8)).d"));
+ok('تصنيف الحالات',a2.run("[['متزوج'],['مطلق'],['مطلقة'],['أرملة'],['أرمل'],['زوجة شهيد - س'],['متعدد الزوجات'],['أعزب'],['أعزب - س'],[''],['',{wife:'س'}],['',{deps:[{name:'و',rel:'ابن'}]}],['',{deps:[{name:'أ',rel:'أخ'}]}],['',{deps:[{meta:1,birth:'1990-01-01',wb:[]}]}]].map(([n,o])=>Cloud.accGrp({id:'zz',notes:n,...o})).join()")==='auto,auto,auto,auto,auto,auto,auto,one,one,none,auto,auto,none,none');
+ok('الأعزب ومن لا حالة له بلا حساب تلقائي',(await B.pg.query("select 1 from app_members where pid in('s1','s2')")).rows.length===0);
+await tm();const uh=a2.run("Cloud.usersHTML()");ok('الأعزب في قسم منفصل بزر يدوي',/العزاب \(\d+\)[\s\S]*data-x="s1:h"/.test(uh)&&/الحالة غير محددة[\s\S]*data-x="s2:h"/.test(uh));
+const s1=await newAcc(await cd('s1:h'));ok('المدير يضيف الأعزب بنفسه فيدخل',s1.run("me?.link?.pid+Cloud.viewer()")==='s1true');
+for(const v of['home','stall','family','fund','utils','rent','debts','cash','reports','msg','settings'])try{a2.run(`V.${v}()`)}catch(x){ok('عرض '+v,false,x.message)}
+console.log(fails?`\n${fails} FAILED`:'\nALL PASSED');process.exit(fails?1:0);
