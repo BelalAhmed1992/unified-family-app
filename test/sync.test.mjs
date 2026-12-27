@@ -262,7 +262,7 @@ ok('بحث الأصناف في كل الأقسام',l.run("[itemsQ('بندوره
 l.run("ui.cart=[];ui.stall='pos';iqGo({value:'بندورة',dataset:{iq:'cart'}})");ok('Enter لا يختار عند تعدد النتائج',l.run("ui.cart.length")===0);
 l.run("ui.iq='اناناس';iqGo({value:'اناناس',dataset:{iq:'cart'}})");ok('Enter يضيف الصنف الوحيد ويمسح البحث',l.run("ui.cart.length===1&&ui.cart[0].id==='q3'&&ui.iq===''"));
 l.run("A.saleSave();globalThis.DD=null;docModal=d=>{DD=d};invoice(db.sales.at(-1))");const rh=l.run("rollHTML(DD)");ok('الفاتورة الحرارية فيها الصنف والرقم والمجموع',rh.includes('أناناس')&&rh.includes(l.run("db.sales.at(-1).no"))&&rh.includes('9 ₪')&&rh.includes('شكراً'),rh);
-ok('طول الورقة بطول الفاتورة',l.run("rollMM(100)===74&&rollMM(960)===257"));
+ok('الفاتورة تبدأ من أعلى الرول دون فرض مقاس',l.run("ROLL.includes('margin:0')&&!/size/.test(ROLL)"));
 // إنشاء حساب للكل
 await a2.do("mutate('x',()=>{db.people.push({id:'g1',notes:'متزوج',name:'جماعي أول',family:true,phone:'0590000081'},{id:'g2',notes:'مطلق - ملاحظة',name:'جماعي ثان',family:true,phone:'0590000082'},{id:'g3',notes:'أرملة',name:'جماعي مكرر',family:true,phone:'0590000081'},{id:'s1',name:'أعزب أول',notes:'أعزب - ملاحظة',family:true,phone:'0590000091'},{id:'s2',name:'بلا حالة',family:true,phone:'0590000092'},{id:'g4',notes:'متزوج',name:'جماعي بلا رقم',family:true},{id:'g5',name:'ليس من العائلة',phone:'0590000085'})})");
 const tm=async()=>{a2.run("A.cTeam()");a2.run("Cloud.usersHTML()");await new Promise(r=>setTimeout(r,120))};await tm();
