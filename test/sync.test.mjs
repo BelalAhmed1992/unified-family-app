@@ -372,5 +372,7 @@ a2.run("globalThis.R5=famRows([P('h4')]).map(r=>r.map(String));globalThis.RS2=re
 for(const x of['needX','aidX'])a2.run("save=()=>{};A."+x+"('"+AI+"')");a2.run("A.aidDoc('"+AI+"')");
 await a2.do("A.aidDel('"+AI+"')");await fm2.sync();ok('حذف التوزيع يحذف سجلاته',fm2.run('db.aids.length+db.aidr.length')===0);a2.run("ui.fam='reg'");
 }
+ok('شعار كل مستند حسب نشاطه',a2.run("[bookLogo('rent'),bookLogo('fund'),bookLogo('stall'),docLogo({}),docLogo({lg:''})].join()")==='re,,co,co,');
+a2.run("LOGOS={co:'C',re:'R'}");ok('الشعار في الفاتورة وليس في سند الصندوق',a2.run("rollHTML({title:'فاتورة مبيعات',meta:[]}).includes('src=\"C\"')&&!rollHTML({lg:'',title:'سند قبض',meta:[]}).includes('<img')&&V.rent().includes('src=\"R\"')"));
 for(const v of['home','stall','family','fund','utils','rent','debts','cash','reports','msg','settings'])try{a2.run(`V.${v}()`)}catch(x){ok('عرض '+v,false,x.message)}
 console.log(fails?`\n${fails} FAILED`:'\nALL PASSED');process.exit(fails?1:0);
