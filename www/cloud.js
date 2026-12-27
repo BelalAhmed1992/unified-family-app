@@ -4,7 +4,7 @@
 window.Cloud=(()=>{
 const cfg=window.CLOUD||{},on=!!(cfg.url&&cfg.key),base=String(cfg.url||'').replace(/\/+$/,'');
 const COLLS=['settings','people','items','books','buildings','leases','cycles','buys','charges','sales','tx','templates','log'];
-const LOCAL=['theme','lastBackup'];/* إعدادات تخص الجهاز نفسه */
+const LOCAL=['theme','lastBackup','rollR'];/* إعدادات تخص الجهاز نفسه */
 let S=null,shadow={},busy=null,again=false,state='',pendingN=0,team=null,timer=0,screen='login',saving=Promise.resolve();
 const st=x=>x===undefined?'':JSON.stringify(x,(k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(y=>[y,v[y]])):v);
 const clone=x=>JSON.parse(JSON.stringify(x));
