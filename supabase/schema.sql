@@ -102,7 +102,7 @@ end $$;
 create or replace function public.app_me() returns jsonb
 language sql stable security definer set search_path = '' as $$
   select jsonb_build_object('id', m.user_id, 'name', m.name, 'admin', m.admin, 'active', m.active,
-    'perms', m.perms, 'v', 6, 'pid', m.pid, 'k', m.k, 'org', o.id, 'orgName', o.name, 'rev', o.rev,
+    'perms', m.perms, 'v', 7, 'pid', m.pid, 'k', m.k, 'org', o.id, 'orgName', o.name, 'rev', o.rev,
     'code', case when m.admin and m.active then o.code end)
   from public.app_members m join public.app_orgs o on o.id = m.org_id where m.user_id = auth.uid()
 $$;
@@ -150,22 +150,20 @@ begin
   return null;
 end $$;
 
--- المدير فقط: حساب برقم الجوال وكلمة مرور أولى من أرقام 1-9.
--- p_user: إصدار كلمة مرور جديدة (وتغيير الرقم) لحساب موجود. p_pid/p_k: صاحب البيانات. وإلا فمستخدم للعمل باسم p_name
+-- المدير فقط: حساب برقم الجوال وكلمة المرور الافتراضية 123456789، ويغيّرها صاحبها.
+-- p_user: إرجاع كلمة المرور إلى الافتراضية (وتغيير الرقم) لحساب موجود. p_pid/p_k: صاحب البيانات. وإلا فمستخدم للعمل باسم p_name
 -- البريد الداخلي رقم@phone.invalid لا يُرسل إليه شيء، وكلمة المرور تُحفظ مشفّرة (bcrypt) كما يحفظها Supabase
 create or replace function public.app_account(p_phone text, p_name text default null, p_pid text default null, p_k text default '', p_user uuid default null) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
   m public.app_members := public.app_member();
-  t public.app_members; w jsonb; id uuid; mail text; nm text; b bytea; pw text := '';
+  t public.app_members; w jsonb; id uuid; mail text; nm text; pw text := '123456789';
 begin
   if not m.admin then raise exception 'NOT_ADMIN'; end if;
   if p_phone is null or p_phone !~ '^[0-9]{8,15}$' then raise exception 'BAD_PHONE'; end if;
   perform 1 from public.app_orgs where app_orgs.id = m.org_id for update;
   mail := p_phone || '@phone.invalid';
   select u.id into id from auth.users u where u.email = mail;
-  b := extensions.gen_random_bytes(8);
-  for i in 0..7 loop pw := pw || (get_byte(b, i) % 9 + 1)::text; end loop;
 
   if p_user is not null then
     select * into t from public.app_members where user_id = p_user and org_id = m.org_id;
@@ -306,6 +304,22 @@ begin
   if not exists (select 1 from public.app_members where org_id = m.org_id and admin and active) then
     raise exception 'LAST_ADMIN';
   end if;
+end $$;
+
+-- المدير يحذف حساب الدخول نهائياً. السجل والحركات تبقى، ولا يحذف المدير نفسه
+create or replace function public.app_team_del(p_user uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+declare m public.app_members := public.app_member();
+begin
+  if not m.admin then raise exception 'NOT_ADMIN'; end if;
+  perform 1 from public.app_orgs where id = m.org_id for update;
+  -- بعد القفل: قد يكون مدير آخر أوقف هذا المدير أو حذفه في نفس اللحظة
+  m := public.app_member();
+  if not m.admin then raise exception 'NOT_ADMIN'; end if;
+  if p_user = auth.uid() then raise exception 'SELF'; end if;
+  if not exists (select 1 from public.app_members where user_id = p_user and org_id = m.org_id) then raise exception 'NO_USER'; end if;
+  delete from public.app_members where user_id = p_user and org_id = m.org_id;
+  delete from auth.users where id = p_user;
 end $$;
 
 create or replace function public.app_code_reset() returns text
@@ -452,9 +466,9 @@ revoke execute on function
   public.app_create(text, text), public.app_join(text, text), public.app_team(),
   public.app_team_set(uuid, text, boolean, boolean, jsonb), public.app_code_reset(),
   public.app_pull(bigint, int), public.app_push(jsonb), public.app_any(public.app_members),
-  public.app_who(uuid, text, text), public.app_account(text, text, text, text, uuid), public.app_mine(), public.app_proof(jsonb)
+  public.app_who(uuid, text, text), public.app_account(text, text, text, text, uuid), public.app_mine(), public.app_proof(jsonb), public.app_team_del(uuid)
   from public, anon, authenticated;
 grant execute on function public.app_me(), public.app_create(text, text), public.app_join(text, text),
   public.app_team(), public.app_team_set(uuid, text, boolean, boolean, jsonb), public.app_code_reset(),
   public.app_pull(bigint, int), public.app_push(jsonb), public.app_account(text, text, text, text, uuid),
-  public.app_mine(), public.app_proof(jsonb) to authenticated;
+  public.app_mine(), public.app_proof(jsonb), public.app_team_del(uuid) to authenticated;

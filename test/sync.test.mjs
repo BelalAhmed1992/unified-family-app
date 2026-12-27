@@ -218,11 +218,11 @@ await se.do("mutate('x',()=>{db.items.length||db.items.push({id:'pi',name:'ص',c
 ok('الفاتورة وصورتها تصل لباقي الأجهزة',ac.run("(g=>g?.l.length===2&&g.rem===5&&g.img?.img==='data:image/jpeg;base64,QUJD')(buyGroups().find(g=>g.h.ino==='S1'))")===true,JSON.stringify([...se.log]));
 // 13. حساب لكل فرد: يقرأ بياناته فقط
 await a2.sync();await a2.do("mutate('x',()=>{db.people.push({id:'fa',name:'رب أسرة تجربة',family:true,phone:'0590000055',nid:'444444444',region:'غزة',wife:'زوجة أولى، زوجة ثانية',wifeId:'555555555، 666666666',notes:'متزوج - ملاحظة سرية للإدارة',fund:{from:'2020-01',to:'2020-02',fees:[{from:'2020-01',v:10}]},deps:[{name:'ولد تجربة',rel:'ابن',birth:'2010-01-01',nid:'777777777',mom:'زوجة أولى'},{meta:1,birth:'1980-01-01',wb:['1981-01-01','1982-02-02']}]},{id:'fz',name:'شخص غيره',family:true,nid:'888888888'});addTx({id:'ftx',dir:'in',cat:'receipt',book:'fund',pid:'fa',amt:5,note:'دفعته'});addTx({id:'ztx',dir:'in',cat:'receipt',book:'fund',pid:'fz',amt:9,note:'دفعة غيره'});db.charges.push({id:'fch',book:'stall',pid:'fa',date:today(),amt:30,note:'دين له'},{id:'zch',book:'stall',pid:'fz',date:today(),amt:40,note:'دين غيره'})})");
-a2.run("globalThis.MD='';modal=(t,b)=>{MD=t+b}");const PW=x=>a2.run("((m=>m?m.slice(1):[])(MD.match(/num[^>]*>(\\d+)<[\\s\\S]*num[^>]*>([1-9]{8})</))).join()").split(',');
+a2.run("globalThis.MD='';modal=(t,b)=>{MD=t+b}");const PW=x=>a2.run("((m=>m?m.slice(1):[])(MD.match(/num[^>]*>(\\d+)<[\\s\\S]*num[^>]*>(123456789)</))).join()").split(',');
 const cd=async(x,ph)=>{a2.run("MD='';form=o=>{globalThis.F=o}");await a2.run("A.acN('"+x+"')");if(ph)await a2.run("F.save({phone:'"+ph+"'})");return PW()};
 const newAcc=async([ph,pw])=>{const d=await device();await d.act('cIn',{c_e:ph,c_p:pw});await d.sync();return d};const mid=ph=>B.pg.query('select id from auth.users where email=$1',[ph+'@phone.invalid']).then(r=>r.rows[0]?.id);
 const hc=await cd('fa:h'),hd=await newAcc(hc),own=hd.run("V.mine()"),raw=()=>JSON.stringify(Object.entries(hd.disk));
-ok('إنشاء الحساب برقم جواله بضغطة ويدخل فوراً',hc[0]==='0590000055'&&/^[1-9]{8}$/.test(hc[1])&&hd.run("me.name+me.link.pid+Cloud.viewer()")==='رب أسرة تجربةfatrue',JSON.stringify([...hd.log]));
+ok('إنشاء الحساب برقم جواله بضغطة ويدخل فوراً',hc[0]==='0590000055'&&/^123456789$/.test(hc[1])&&hd.run("me.name+me.link.pid+Cloud.viewer()")==='رب أسرة تجربةfatrue',JSON.stringify([...hd.log]));
 ok('يرى بياناته وأسرته وحساباته',['444444444','زوجة ثانية','ولد تجربة','1980-01-01','دين له','دفعته'].every(x=>own.includes(x))&&own.includes('45 ₪'),own);
 ok('لا يصل لجهازه أي شيء عن غيره ولا ملاحظات الإدارة',!/شخص غيره|888888888|دفعة غيره|دين غيره|سرية/.test(raw()+own)&&hd.run("db.people.length+db.tx.length+db.charges.length+db.books.length")===0);
 ok('شاشته بلا أي زر تعديل',!/data-a=/.test(own.replace(/data-a="(back|cPw|fmine)"/g,''))&&hd.run("navs().map(n=>n[0]).join()")==='mine',(own.match(/data-a="\w+"/g)||[]).join());
@@ -270,11 +270,11 @@ await a2.do("mutate('x',()=>{db.people.push({id:'g1',notes:'متزوج',name:'ج
 const tm=async()=>{a2.run("A.cTeam()");a2.run("Cloud.usersHTML()");await new Promise(r=>setTimeout(r,120))};await tm();
 ok('زر إنشاء حساب للكل ظاهر',/data-a="acAll"/.test(a2.run("Cloud.usersHTML()")));
 a2.run("MD='';ask=(t,m,y,f)=>{globalThis.GO=f()};SV=null;save=(b,n)=>{SV=n};xlsx=s=>{globalThis.XR=s[0].rows}");a2.run("A.acAll()");await a2.run("GO");
-const lst=a2.run("MD"),pwOf=n=>(lst.match(new RegExp(n+'[\\s\\S]*?كلمة المرور: <b>([1-9]{8})'))||[])[1];
-ok('أُنشئت حسابات أصحاب الأرقام بكلمات مختلفة',!!pwOf('جماعي أول')&&!!pwOf('جماعي ثان')&&pwOf('جماعي أول')!==pwOf('جماعي ثان'),lst);
+const lst=a2.run("MD"),pwOf=n=>(lst.match(new RegExp(n+'[\\s\\S]*?كلمة المرور: <b>(123456789)'))||[])[1];
+ok('أُنشئت حسابات أصحاب الأرقام بالكلمة الافتراضية',!!pwOf('جماعي أول')&&!!pwOf('جماعي ثان')&&pwOf('جماعي أول')==='123456789',lst);
 ok('الرقم المكرر يظهر بسببه ولا يوقف الباقي',/لم يُنشأ لهم حساب[\s\S]*جماعي مكرر/.test(lst)&&!/ليس من العائلة|جماعي بلا رقم/.test(lst),lst);
 const g2=await newAcc(['0590000082',pwOf('جماعي ثان')]);ok('صاحب الحساب الجماعي يدخل ويقرأ فقط',g2.run("me?.link?.pid+Cloud.viewer()")==='g2true');
-a2.run("A.acX()");ok('كشف الحسابات Excel',a2.run("XR.some(r=>r[0]==='جماعي أول'&&r[1]==='0590000081'&&/^[1-9]{8}$/.test(r[2]))"));
+a2.run("A.acX()");ok('كشف الحسابات Excel',a2.run("XR.some(r=>r[0]==='جماعي أول'&&r[1]==='0590000081'&&/^123456789$/.test(r[2]))"));
 ok('كلمات المرور لا تُحفظ على جهاز المدير',!JSON.stringify(Object.entries(a2.disk)).includes(pwOf('جماعي أول')));
 const nm=()=>B.pg.query('select count(*)::int n from app_members').then(r=>r.rows[0].n),n9=await nm();
 await a2.do("mutate('x',()=>{P('g3').phone='0590000083';db.people.push({id:'g6',notes:'زوجة شهيد',name:'جماعي سادس',family:true,phone:'0590000086'})})");await tm();a2.run("A.acAll()");a2.online=false;await a2.run("GO");
@@ -313,5 +313,14 @@ a2.run("A.fwa('"+nid+":')");ok('تذكير وسند واتساب ورابط ال
 a2.run("A.fset();F.save({fund:'صندوق تجربة',treasurer:'أمين تجربة'});A.fdel('"+nid+"')");await a2.sync();await fp.sync();ok('الإعدادات وإيقاف الاشتراك تصل للأجهزة',fp.run("db.settings.fund+db.settings.treasurer+(P('"+nid+"').fund.to===thisM())")==='صندوق تجربةأمين تجربةtrue');
 await a2.do("A.member('');F.save({pid:'new:بلا دفعات',phone:'',note:'',fee:10,from:thisM(),open:0});A.fdel(db.people.find(p=>p.name==='بلا دفعات').id)");await fp.sync();ok('حذف مشترك بلا دفعات يبقي اسمه',fp.run("(p=>!!p&&!p.fund)(db.people.find(p=>p.name==='بلا دفعات'))"));
 a2.run("A.fport();F.save({...F.v,pid:'g2',month:thisM(),amt:5,acc:'cash'})");await a2.sync();await fp.sync();ok('أمين الصندوق يرفع إشعاراً عن مشترك',fp.run("proofs().some(q=>q.pid==='g2'&&q.acc==='cash'&&q.amt===5)"));
+// المدير يحذف المستخدمين
+const ids=async p=>mid(p),gid=await ids('0590000082'),ex=async i=>(await B.pg.query('select (select count(*) from auth.users where id=$1)::int+(select count(*) from app_members where user_id=$1)::int n',[i])).rows[0].n;
+const noDel=(await rpc(tk(g2),'app_team_del',{p_user:gid}))[1]?.message+(await rpc(tk(fp),'app_team_del',{p_user:gid}))[1]?.message;ok('غير المدير لا يحذف مستخدماً',noDel==='NOT_ADMINNOT_ADMIN'&&await ex(gid)===2,noDel);
+const meId=a2.run('me.id');ok('المدير لا يحذف نفسه',/SELF/.test((await rpc(tokA(),'app_team_del',{p_user:meId}))[1]?.message)&&await ex(meId)===2);
+await tm();const dh=a2.run('Cloud.usersHTML()');ok('زر الحذف لكل مستخدم إلا الحساب الحالي',dh.includes('data-a="cDel" data-x="'+gid)&&!dh.includes('data-a="cDel" data-x="'+meId));
+const n0t=a2.run("db.tx.filter(t=>t.pid==='g2').length");a2.run("ask=(a,b,c,f)=>{globalThis.GO=f()};A.cDel('"+gid+"')");await a2.run('GO');await g2.sync();await a2.sync();
+ok('حذف المستخدم يلغي دخوله ويمسح جهازه وتبقى سجلاته',await ex(gid)===0&&g2.run('me')===null&&a2.run("!!P('g2')&&db.tx.filter(t=>t.pid==='g2').length")===n0t&&n0t>0,JSON.stringify([...a2.log].slice(-3)));
+ok('المحذوف لا يدخل بكلمته',(await newAcc(['0590000082','123456789'])).run('me')===null);await tm();
+const g3=await newAcc(await cd('g2:h'));ok('يمكن إنشاء حساب جديد له بعد الحذف',g3.run('me?.link?.pid')==='g2');
 for(const v of['home','stall','family','fund','utils','rent','debts','cash','reports','msg','settings'])try{a2.run(`V.${v}()`)}catch(x){ok('عرض '+v,false,x.message)}
 console.log(fails?`\n${fails} FAILED`:'\nALL PASSED');process.exit(fails?1:0);
