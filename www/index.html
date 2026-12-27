@@ -99,7 +99,7 @@ td .row{flex-wrap:nowrap}
 .bn{display:none}
 /* الشعار على خلفية بيضاء دائماً ليبقى واضحاً في الوضع الداكن */
 .lgo{background:#fff;color:#14294a;text-align:center;padding:12px 10px 8px;border-radius:14px;border:1px solid var(--line);margin-bottom:8px;flex:none}.lgo img,.lgt img{display:block;margin:0 auto;max-width:100%;height:auto}.lgo b{display:block;font-size:15px;font-weight:800;margin-top:5px}
-.gate .lgo{border:0;border-radius:0;margin:0;padding:18px 14px 12px}.gate .lgo b{font-size:20px}
+.gate .lgo{border:0;border-radius:0;margin:0;padding:22px 18px}.gate .lgo b{font-size:20px}
 .lgt{background:#fff;border-radius:12px;padding:8px 12px;border:1px solid var(--line);flex:none}.rh{display:flex;align-items:center;gap:14px}.rh h2{font-size:18px;font-weight:800;line-height:1.5}
 .top .mk{display:none;background:#fff;border-radius:9px;padding:3px;flex:none}@media(max-width:900px){.top .mk{display:block}}
 .roll .lg img{display:block;margin:0 auto 1mm;width:30mm;height:auto;filter:grayscale(1) brightness(.7) contrast(9)}
@@ -233,13 +233,13 @@ const kic=l=>{const k=KI.find(x=>x[0].test(l));return k?cic(k[1],'kc'):''};
 const themeBtn=()=>`<button class="thb" data-a="tgl" aria-label="تبديل وضع النهار والليل" title="وضع النهار / الليل">${cic('moon','dn')}${cic('sun','nt')}</button>`;
 
 /* ===== الاسم والشعارات ===== */
-const APP='نظام شهد المحوسب',LG={co:['شركة شهد للتجارة العامة والمقاولات',520,264],re:['شهد هاوس للعقارات - ترخيص 61166',460,296]},LGI={};
+const APP='نظام شهد المحوسب',LG={app:[APP,720,101],co:['شركة شهد للتجارة العامة والمقاولات',520,264],re:['شهد هاوس للعقارات - ترخيص 61166',460,296]},LGI={};
 if(typeof Image!=='undefined'&&window.LOGOS)for(const k in LG){LGI[k]=new Image();LGI[k].src=LOGOS[k]}
 const logo=(k,w)=>window.LOGOS?.[k]?`<img src="${LOGOS[k]}" alt="${LG[k][0]}" width="${w}" height="${Math.round(w*LG[k][2]/LG[k][1])}">`:'';
 /* شعار المستند: الإيجارات لشهد هاوس، وباقي الأعمال للشركة. مستندات الصندوق والمساعدات باسم العائلة بلا شعار تجاري */
 const bookLogo=b=>b==='rent'?'re':b==='fund'?'':'co',docLogo=d=>d.lg??'co';
 const drawLogo=(x,k,X,Y,h)=>{const i=LGI[k];if(!i?.naturalWidth)return 0;const w=h*LG[k][1]/LG[k][2];x.fillStyle='#fff';x.fillRect(X,Y,w+20,h+12);x.drawImage(i,X+10,Y+6,w,h);return w+20};
-const gateTop=()=>`<div class="lgo">${logo('co',190)}<b>${APP}</b></div>`;
+const gateTop=()=>`<div class="lgo">${logo('app',330)||`<b>${APP}</b>`}</div>`;
 
 /* ===== البيانات الأساسية ===== */
 const ACC=[{id:'cash',name:'كاش'},{id:'jawwal',name:'جوال بي'},{id:'palpay',name:'بال بي'},{id:'bank',name:'تطبيق بنكي'}];
