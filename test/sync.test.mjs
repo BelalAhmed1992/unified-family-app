@@ -225,7 +225,7 @@ const hc=await cd('fa:h'),hd=await newAcc(hc),own=hd.run("V.mine()"),raw=()=>JSO
 ok('إنشاء الحساب برقم جواله بضغطة ويدخل فوراً',hc[0]==='0590000055'&&/^[1-9]{8}$/.test(hc[1])&&hd.run("me.name+me.link.pid+Cloud.viewer()")==='رب أسرة تجربةfatrue',JSON.stringify([...hd.log]));
 ok('يرى بياناته وأسرته وحساباته',['444444444','زوجة ثانية','ولد تجربة','1980-01-01','دين له','دفعته'].every(x=>own.includes(x))&&own.includes('45 ₪'),own);
 ok('لا يصل لجهازه أي شيء عن غيره ولا ملاحظات الإدارة',!/شخص غيره|888888888|دفعة غيره|دين غيره|سرية/.test(raw()+own)&&hd.run("db.people.length+db.tx.length+db.charges.length+db.books.length")===0);
-ok('شاشته بلا أي زر تعديل',!/data-a=/.test(own.replace(/data-a="(back|cPw)"/g,''))&&hd.run("navs().map(n=>n[0]).join()")==='mine',(own.match(/data-a="\w+"/g)||[]).join());
+ok('شاشته بلا أي زر تعديل',!/data-a=/.test(own.replace(/data-a="(back|cPw|fmine)"/g,''))&&hd.run("navs().map(n=>n[0]).join()")==='mine',(own.match(/data-a="\w+"/g)||[]).join());
 ok('العرض لا يغيّر حالة التطبيق',hd.run("me.admin===false&&RO===false&&db.people.length===0"));
 const tk=d=>JSON.parse(d.disk[ck]).access;let zr=await rpc(tk(hd),'app_push',{p:[{c:'people',id:'fa',base:0,d:{id:'fa',name:'مخترق'}},{c:'tx',id:'hx',base:0,d:{id:'hx',date:'2026-01-01',amt:1,book:'fund',pid:'fa'}},{c:'log',id:'lx',base:0,d:{id:'lx',m:'x'}},{c:'charges',id:'fch',base:0,del:true}]});
 ok('الخادم يرفض أي كتابة من القارئ',zr[1].every(x=>x.s==='denied'||x.s==='conflict')&&(await B.pg.query("select 1 from app_records where id in('hx','lx') or data->>'name'='مخترق' or (id='fch' and deleted)")).rows.length===0,JSON.stringify(zr));
@@ -285,5 +285,33 @@ ok('تصنيف الحالات',a2.run("[['متزوج'],['مطلق'],['مطلقة
 ok('الأعزب ومن لا حالة له بلا حساب تلقائي',(await B.pg.query("select 1 from app_members where pid in('s1','s2')")).rows.length===0);
 await tm();const uh=a2.run("Cloud.usersHTML()");ok('الأعزب في قسم منفصل بزر يدوي',/العزاب \(\d+\)[\s\S]*data-x="s1:h"/.test(uh)&&/الحالة غير محددة[\s\S]*data-x="s2:h"/.test(uh));
 const s1=await newAcc(await cd('s1:h'));ok('المدير يضيف الأعزب بنفسه فيدخل',s1.run("me?.link?.pid+Cloud.viewer()")==='s1true');
+// صندوق العائلة: إشعارات المشتركين
+await a2.do("mutate('x',()=>{P('g2').fund={from:thisM(),fees:[{from:thisM(),v:50}],note:'سر الإدارة'}})");await g2.sync();
+const mv=g2.run('V.mine()');ok('المشترك يرى صندوقه وزر رفع الإشعار دون ملاحظة الإدارة',mv.includes('data-a="fmine"')&&!/سر الإدارة/.test(mv+JSON.stringify(Object.entries(g2.disk))),mv.slice(0,900));
+g2.run("form=o=>{globalThis.F=o};A.fmine()");await g2.run("F.save({...F.v,amt:50,acc:'bank',note:'مرجع 77',img:'data:image/jpeg;base64,QUJD'})");await g2.sync();await a2.sync();
+ok('إشعار المشترك يصل للمدير ولا يُحسب قبل التأكيد',a2.run("proofs().length===1&&proofs()[0].pid==='g2'&&proofs()[0].img.length>20&&fundRow(P('g2'),thisM()).paid")===0&&g2.run('V.mine()').includes('بانتظار التأكيد')&&!JSON.stringify(Object.entries(g2.disk)).includes('QUJD'));
+{const q={id:'pr_test12345',month:'2026-01',date:'2026-01-05',amt:5,acc:'bank'},T=async x=>(await rpc(tk(g2),'app_proof',{p:{...q,...x}}))[1]?.message||'ok';
+ok('الخادم يرفض الإشعار غير السليم',(await Promise.all([{amt:-1},{amt:'5'},{acc:'x'},{month:'2026-13'},{img:'javascript:1'},{id:'x'},{note:'س'.repeat(201)}].map(T))).every(x=>/BAD_PROOF/.test(x)));
+ok('غير المشترك لا يرفع إشعاراً',/NO_FUND/.test((await rpc(tk(s1),'app_proof',{p:q}))[1]?.message)&&/NO_FUND/.test((await rpc(tk(wd),'app_proof',{p:q}))[1]?.message));
+await T({pid:'fa'});await T({});ok('الإشعار يُسجل باسم صاحبه ولا يتكرر',JSON.stringify((await B.pg.query("select data->>'pid' p from app_records where id='pr_test12345'")).rows)==='[{"p":"g2"}]');
+for(const i of[1,2,3])await T({id:'pr_more0000'+i});ok('حد للإشعارات المعلقة',/TOO_MANY/.test(await T({id:'pr_more00009'})))}
+await a2.sync();const f0=a2.run("cashOf({book:'fund'}).ILS||0");a2.run("globalThis.JP=null;fundJPG=t=>{JP=t}");
+const fp=await join('fundonly',{fund:true});await fp.do("mutate('x',()=>{db.proofs[0].st='ok'})");ok('من لا يملك التأكيد لا يؤكد إشعاراً',fp.run('canOk()')===false&&(await B.pg.query("select 1 from app_records where coll='proofs' and data->>'st'<>'pending'")).rows.length===0);
+const pq=a2.run("proofs().find(q=>q.note==='مرجع 77').id");await a2.run("A.fok('"+pq+"')");await a2.sync();await g2.sync();await fp.sync();
+ok('التأكيد يضيف الدفعة والسند والصورة مرة واحدة',a2.run("[(cashOf({book:'fund'}).ILS||0),typeof JP.no,JP.month===thisM(),JP.img.length>20,fundRow(P('g2'),thisM()).st,!proofs().some(q=>q.id==='"+pq+"')].join()")===(f0+50)+',number,true,true,paid,true',a2.run("JSON.stringify(JP)"));
+ok('الأجهزة الأخرى والمشترك يرون التأكيد',fp.run("db.tx.some(t=>t.id==='pf_"+pq+"')&&fundRow(P('g2'),thisM()).st")==='paid'&&g2.run('V.mine()').includes('تم التأكيد'));
+a2.run("ask=(a,b,c,f)=>f();A.fno('pr_test12345')");await a2.sync();await g2.sync();ok('الرفض لا يضيف مالاً ويظهر للمشترك',a2.run("cashOf({book:'fund'}).ILS")===f0+50&&g2.run('V.mine()').includes('لم يُقبل'));
+// كل خيارات اللوحة
+a2.run("form=o=>{globalThis.F=o};copy=t=>{globalThis.CP=t};waGo=(p,t)=>{globalThis.WA=[p,t]};shareText=(t,x)=>{globalThis.SH=x}");
+a2.run("A.member('');F.save({pid:'new:مشترك لوحة',phone:'0590000099',note:'يدفع عن والده',fee:100,from:addM(thisM(),-1),open:30})");const nid=a2.run("db.people.find(p=>p.name==='مشترك لوحة').id"),fr=()=>a2.run("(x=>[x.prev,x.tot,x.need,x.due,x.mrem,x.st].join())(fundRow(P('"+nid+"'),thisM()))");
+ok('إضافة مشترك برقمه ورصيده السابق وملاحظته',fr()==='30,30,200,170,100,unpaid'&&a2.run("P('"+nid+"').phone+P('"+nid+"').fund.note")==='0590000099يدفع عن والده',fr());
+await a2.run("ui.fm=thisM();A.payM('"+nid+"');F.save({...F.v,amt:40})");await a2.sync();await new Promise(r=>setTimeout(r,60));ok('دفعة جزئية وسندها',fr()==='30,70,200,130,60,partial'&&a2.run("JP.pid")===nid,fr());
+a2.run("A.fexp();F.save({...F.v,note:'مساعدة زواج',ben:'فلان',amt:20})");const xv=a2.run("ui.fund='exp';V.fund()");ok('المصروف يُخصم ويظهر المستفيد',a2.run("cashOf({book:'fund'}).ILS")===f0+50+30+40-20&&xv.includes('<b>مساعدة زواج</b>')&&xv.includes('فلان'),a2.run("cashOf({book:'fund'}).ILS"));
+ok('كل تبويبات اللوحة وتصفياتها',a2.run("['sub','proofs','late','pays','exp','mem'].map(k=>{ui.fund=k;return V.fund().includes('class=\"on\"')}).every(Boolean)&&(ui.fund='sub',ui.fst='partial',V.fund().includes('مشترك لوحة'))&&(ui.fst='paid',!V.fund().includes('مشترك لوحة'))&&(A.clr('fst'),ui.fq='0590000099',V.fund().includes('مشترك لوحة')&&!V.fund().includes('جماعي ثان'))&&(ui.fq='',ui.fmt='bank',V.fund().includes('جماعي ثان')&&!V.fund().includes('مشترك لوحة'))&&(ui.fmt='',true)"));
+a2.run("A.lateCp();A.fundSum();A.fdebt('"+nid+"')");ok('الكشف والتقرير والمطالبة',a2.run("CP.includes('مشترك لوحة')&&CP.includes('130 ₪')&&SH.includes('جماعي ثان')&&SH.includes('باقي 60')&&WA[0]==='0590000099'&&WA[1].includes('130 ₪')"),a2.run("CP+SH+WA"));
+a2.run("A.fwa('"+nid+":')");ok('تذكير وسند واتساب ورابط البوابة',a2.run("WA[1].includes('60 ₪')&&(A.fwa(':'+JP.id),WA[1].includes('40 ₪'))&&(A.finv(),SH.includes('https://'))&&(A.fmv('-1'),ui.fm===addM(thisM(),-1))&&(A.fmv('1'),true)"));
+a2.run("A.fset();F.save({fund:'صندوق تجربة',treasurer:'أمين تجربة'});A.fdel('"+nid+"')");await a2.sync();await fp.sync();ok('الإعدادات وإيقاف الاشتراك تصل للأجهزة',fp.run("db.settings.fund+db.settings.treasurer+(P('"+nid+"').fund.to===thisM())")==='صندوق تجربةأمين تجربةtrue');
+await a2.do("A.member('');F.save({pid:'new:بلا دفعات',phone:'',note:'',fee:10,from:thisM(),open:0});A.fdel(db.people.find(p=>p.name==='بلا دفعات').id)");await fp.sync();ok('حذف مشترك بلا دفعات يبقي اسمه',fp.run("(p=>!!p&&!p.fund)(db.people.find(p=>p.name==='بلا دفعات'))"));
+a2.run("A.fport();F.save({...F.v,pid:'g2',month:thisM(),amt:5,acc:'cash'})");await a2.sync();await fp.sync();ok('أمين الصندوق يرفع إشعاراً عن مشترك',fp.run("proofs().some(q=>q.pid==='g2'&&q.acc==='cash'&&q.amt===5)"));
 for(const v of['home','stall','family','fund','utils','rent','debts','cash','reports','msg','settings'])try{a2.run(`V.${v}()`)}catch(x){ok('عرض '+v,false,x.message)}
 console.log(fails?`\n${fails} FAILED`:'\nALL PASSED');process.exit(fails?1:0);

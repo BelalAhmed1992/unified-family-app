@@ -69,6 +69,7 @@ language sql immutable set search_path = '' as $$
     when coll in ('tx','charges') then public.app_can(m, case d->>'book'
       when 'stall' then 'stall' when 'fund' then 'fund' when 'water' then 'utils'
       when 'elec' then 'utils' when 'rent' then 'rent' else 'debts' end)
+    when coll = 'proofs' then public.app_can(m, 'fund')
     when coll in ('sales','items','buys') then public.app_can(m, 'stall')
     when coll = 'cycles' then public.app_can(m, 'utils')
     when coll in ('buildings','leases') then public.app_can(m, 'rent')
@@ -101,7 +102,7 @@ end $$;
 create or replace function public.app_me() returns jsonb
 language sql stable security definer set search_path = '' as $$
   select jsonb_build_object('id', m.user_id, 'name', m.name, 'admin', m.admin, 'active', m.active,
-    'perms', m.perms, 'v', 5, 'pid', m.pid, 'k', m.k, 'org', o.id, 'orgName', o.name, 'rev', o.rev,
+    'perms', m.perms, 'v', 6, 'pid', m.pid, 'k', m.k, 'org', o.id, 'orgName', o.name, 'rev', o.rev,
     'code', case when m.admin and m.active then o.code end)
   from public.app_members m join public.app_orgs o on o.id = m.org_id where m.user_id = auth.uid()
 $$;
@@ -226,7 +227,11 @@ begin
   return jsonb_build_object(
     'person', (select jsonb_object_agg(key, value) from jsonb_each(d)
         where key in ('id','name','phone','nid','family','region','members','wife','wifeId','address','father','fund','deps'))
-      || jsonb_build_object('notes', coalesce(st,'')),
+      || jsonb_build_object('notes', coalesce(st,''))
+      || case when jsonb_typeof(d->'fund') = 'object' then jsonb_build_object('fund', (d->'fund') - 'note') else '{}'::jsonb end,
+    'proofs', (select coalesce(jsonb_agg(q.data - array['img','by','okBy'] order by q.rev desc), '[]'::jsonb) from (select x.data, x.rev
+      from public.app_records x where x.org_id = m.org_id and x.coll = 'proofs' and not x.deleted and x.data->>'pid' = m.pid
+      order by x.rev desc limit 12) q),
     'people', (select coalesce(jsonb_agg(jsonb_build_object('id', x.id, 'name', x.data->>'name', 'father', x.data->>'father')), '[]'::jsonb)
       from public.app_records x where x.org_id = m.org_id and x.coll = 'people' and not x.deleted and x.id <> m.pid
         and (x.data->>'father' = m.pid or x.id = d->>'father')),
@@ -240,6 +245,29 @@ begin
     'books', (select coalesce(jsonb_agg(jsonb_build_object('id', b.id, 'name', b.data->>'name')), '[]'::jsonb) from public.app_records b
       where b.org_id = m.org_id and b.coll = 'books' and not b.deleted and exists (select 1 from public.app_records x
         where x.org_id = m.org_id and not x.deleted and x.coll in ('tx','charges') and x.data->>'pid' = m.pid and x.data->>'book' = b.id)));
+end $$;
+
+-- إشعار دفع يرفعه المشترك عن نفسه فقط. لا يغيّر رصيد الصندوق حتى يؤكده من يملك صلاحية «تأكيد الحوالات»
+create or replace function public.app_proof(p jsonb) returns void
+language plpgsql security definer set search_path = '' as $$
+declare m public.app_members := public.app_member(); r bigint; img text := p->>'img'; ok boolean;
+begin
+  perform 1 from public.app_orgs where id = m.org_id for update;
+  if m.pid is null or m.k <> '' or not exists (select 1 from public.app_records x where x.org_id = m.org_id and x.coll = 'people'
+      and x.id = m.pid and not x.deleted and jsonb_typeof(x.data->'fund') = 'object') then raise exception 'NO_FUND'; end if;
+  ok := p->>'id' ~ '^pr_[a-z0-9]{8,40}$' and p->>'month' ~ '^20[0-9]{2}-(0[1-9]|1[0-2])$' and p->>'date' ~ '^20[0-9]{2}-[0-9]{2}-[0-9]{2}$'
+    and coalesce(p->>'time','') ~ '^([0-9]{2}:[0-9]{2})?$' and p->>'acc' in ('cash','jawwal','palpay','bank') and jsonb_typeof(p->'amt') = 'number';
+  if ok is not true then raise exception 'BAD_PROOF'; end if;
+  if (p->>'amt')::numeric <= 0 or (p->>'amt')::numeric > 1000000 or length(coalesce(p->>'note','')) > 200
+    or (img is not null and (length(img) > 1500000 or img !~ '^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$')) then raise exception 'BAD_PROOF'; end if;
+  -- إعادة الإرسال بعد انقطاع الإنترنت لا تكرر الإشعار
+  if exists (select 1 from public.app_records x where x.org_id = m.org_id and x.coll = 'proofs' and x.id = p->>'id') then return; end if;
+  if (select count(*) from public.app_records x where x.org_id = m.org_id and x.coll = 'proofs' and not x.deleted
+      and x.data->>'pid' = m.pid and x.data->>'st' = 'pending') >= 5 then raise exception 'TOO_MANY'; end if;
+  update public.app_orgs set rev = rev + 1 where id = m.org_id returning rev into r;
+  insert into public.app_records(org_id, coll, id, data, rev, created_by, updated_by) values (m.org_id, 'proofs', p->>'id',
+    jsonb_strip_nulls(jsonb_build_object('id', p->>'id', 'pid', m.pid, 'month', p->>'month', 'amt', round((p->>'amt')::numeric, 2), 'acc', p->>'acc',
+      'note', coalesce(p->>'note',''), 'date', p->>'date', 'time', coalesce(p->>'time',''), 'st', 'pending', 'by', m.name, 'img', img)), r, auth.uid(), auth.uid());
 end $$;
 
 -- المنضم برمز العائلة لا يرى شيئاً حتى يعطيه المدير صلاحيات
@@ -340,7 +368,7 @@ begin
           if d->>k ~ '[<>"]' then ok := false; end if;
         end loop;
       end if;
-      if ok and v_coll in ('tx','charges','sales','buys') then ok := (d->>'date') is not null and (d ? 'amt'); end if;
+      if ok and v_coll in ('tx','charges','sales','buys','proofs') then ok := (d->>'date') is not null and (d ? 'amt'); end if;
     end if;
 
     -- الصلاحيات
@@ -350,7 +378,7 @@ begin
         and (v_del or public.app_coll_ok(m, v_coll, d, true));
       if v_coll = 'settings' then ok := ok and v_id = 'main' and not v_del;
       elsif v_coll = 'log' then ok := ok and not v_del;
-      elsif has and v_coll in ('tx','charges','sales','buys') then
+      elsif has and v_coll in ('tx','charges','sales','buys','proofs') then
         ok := ok and (power or own
           or (v_coll = 'tx' and old.data->>'cat' = 'opening' and (v_del or d->>'cat' = 'opening'))
           or (v_coll = 'charges' and old.data->>'kind' = 'opening' and (v_del or d->>'kind' = 'opening'))
@@ -359,6 +387,8 @@ begin
           -- المحاسب: يغيّر حالة الحوالة فقط، أو يحوّل بيعة لم تصل حوالتها إلى دين
           or (conf and not v_del and v_coll = 'tx'
               and (old.data - array['st','okBy','no']) = (d - array['st','okBy','no']))
+          or (conf and not v_del and v_coll = 'proofs'
+              and (old.data - array['st','okBy','img']) = (d - array['st','okBy','img']))
           or (conf and not v_del and v_coll = 'sales' and 'debt' in (d->>'pay', old.data->>'pay')
               and (old.data - array['pay','pid']) = (d - array['pay','pid'])));
       elsif v_del and v_coll <> 'templates' then ok := ok and (power or own);
@@ -422,9 +452,9 @@ revoke execute on function
   public.app_create(text, text), public.app_join(text, text), public.app_team(),
   public.app_team_set(uuid, text, boolean, boolean, jsonb), public.app_code_reset(),
   public.app_pull(bigint, int), public.app_push(jsonb), public.app_any(public.app_members),
-  public.app_who(uuid, text, text), public.app_account(text, text, text, text, uuid), public.app_mine()
+  public.app_who(uuid, text, text), public.app_account(text, text, text, text, uuid), public.app_mine(), public.app_proof(jsonb)
   from public, anon, authenticated;
 grant execute on function public.app_me(), public.app_create(text, text), public.app_join(text, text),
   public.app_team(), public.app_team_set(uuid, text, boolean, boolean, jsonb), public.app_code_reset(),
   public.app_pull(bigint, int), public.app_push(jsonb), public.app_account(text, text, text, text, uuid),
-  public.app_mine() to authenticated;
+  public.app_mine(), public.app_proof(jsonb) to authenticated;

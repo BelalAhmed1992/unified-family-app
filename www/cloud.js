@@ -3,12 +3,12 @@
    والفرق بينها وبين db هو ما ينتظر الرفع. عند تعديل نفس السجل من جهازين تُدمج الحقول. */
 window.Cloud=(()=>{
 const cfg=window.CLOUD||{},on=!!(cfg.url&&cfg.key),base=String(cfg.url||'').replace(/\/+$/,'');
-const COLLS=['settings','people','items','books','buildings','leases','cycles','buys','charges','sales','tx','templates','log'];
+const COLLS=['settings','people','items','books','buildings','leases','cycles','buys','charges','sales','tx','proofs','templates','log'];
 const LOCAL=['theme','lastBackup','rollR'];/* إعدادات تخص الجهاز نفسه */
 let S=null,shadow={},busy=null,again=false,state='',pendingN=0,team=null,timer=0,screen='login',saving=Promise.resolve();
 const st=x=>x===undefined?'':JSON.stringify(x,(k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(y=>[y,v[y]])):v);
 const clone=x=>JSON.parse(JSON.stringify(x));
-const ERR={PHONE_USED:'رقم الجوال مستخدم لحساب آخر. اكتب رقماً غيره',BAD_PHONE:'رقم الجوال غير صحيح',EMAIL_ACCOUNT:'هذا الحساب يدخل بالبريد، وصاحبه يغيّر كلمة المرور بنفسه',same_password:'اختر كلمة مرور مختلفة عن الحالية',NO_PERSON:'هذا الشخص لم يصل للخادم بعد. زامن ثم حاول مرة أخرى',LINKED:'له حساب بالفعل',NOT_MEMBER:'حسابك غير مفعّل بهذه العائلة',ALREADY_MEMBER:'حسابك مرتبط بعائلة أصلاً',BAD_CODE:'رمز الدعوة غير صحيح',BAD_NAME:'اكتب الاسم كاملاً',NOT_ADMIN:'هذا الإجراء للمدير فقط',LAST_ADMIN:'لازم يبقى مدير واحد فعّال على الأقل',invalid_credentials:'رقم الجوال أو كلمة المرور غير صحيحة',email_not_confirmed:'أكّد بريدك من الرسالة التي وصلتك ثم سجّل الدخول',user_already_exists:'هذا البريد مسجل، اختر تسجيل الدخول',weak_password:'كلمة المرور ضعيفة، استخدم 8 خانات على الأقل',over_email_send_rate_limit:'محاولات كثيرة، انتظر قليلاً'};
+const ERR={NO_FUND:'أنت غير مسجل كمشترك في الصندوق',TOO_MANY:'لديك إشعارات كثيرة بانتظار التأكيد. انتظر رد أمين الصندوق',BAD_PROOF:'بيانات الإشعار غير صحيحة، راجع الشهر والمبلغ والصورة',PHONE_USED:'رقم الجوال مستخدم لحساب آخر. اكتب رقماً غيره',BAD_PHONE:'رقم الجوال غير صحيح',EMAIL_ACCOUNT:'هذا الحساب يدخل بالبريد، وصاحبه يغيّر كلمة المرور بنفسه',same_password:'اختر كلمة مرور مختلفة عن الحالية',NO_PERSON:'هذا الشخص لم يصل للخادم بعد. زامن ثم حاول مرة أخرى',LINKED:'له حساب بالفعل',NOT_MEMBER:'حسابك غير مفعّل بهذه العائلة',ALREADY_MEMBER:'حسابك مرتبط بعائلة أصلاً',BAD_CODE:'رمز الدعوة غير صحيح',BAD_NAME:'اكتب الاسم كاملاً',NOT_ADMIN:'هذا الإجراء للمدير فقط',LAST_ADMIN:'لازم يبقى مدير واحد فعّال على الأقل',invalid_credentials:'رقم الجوال أو كلمة المرور غير صحيحة',email_not_confirmed:'أكّد بريدك من الرسالة التي وصلتك ثم سجّل الدخول',user_already_exists:'هذا البريد مسجل، اختر تسجيل الدخول',weak_password:'كلمة المرور ضعيفة، استخدم 8 خانات على الأقل',over_email_send_rate_limit:'محاولات كثيرة، انتظر قليلاً'};
 const msg=x=>ERR[x.code]||ERR[x.message]||(x.net?'لا يوجد اتصال بالإنترنت':'خطأ من الخادم: '+x.message);
 
 async function http(path,body,token,method='POST'){let r;const c=new AbortController(),t=setTimeout(()=>c.abort(),30000);
@@ -34,7 +34,7 @@ const old=()=>on&&!!me&&!(S?.me?.v>=2);
 const strip=(c,x)=>{if(c!=='settings')return x;const o={...x};LOCAL.forEach(k=>delete o[k]);return o};
 const rows=c=>c==='settings'?[{id:'main',o:db.settings}]:(db[c]||[]).map(o=>({id:o.id,o}));
 function diff(){const up=[],del=[];
- for(const c of COLLS){if(c==='settings'&&!can('settings')||c==='buys'&&old())continue;const seen=new Set();
+ for(const c of COLLS){if(c==='settings'&&!can('settings')||c==='buys'&&old()||c==='proofs'&&!(S?.me?.v>=6))continue;const seen=new Set();
   for(const{id,o}of rows(c)){if(!id)continue;seen.add(id);const s=shadow[c+'|'+id],d=strip(c,o);if(!s||s.del||(c!=='log'&&st(s.d)!==st(d)))up.push({c,id,base:s?.rev||0,d:clone(d)})}
   if(c==='log'||c==='settings')continue;
   for(const k in shadow)if(!shadow[k].del&&k.startsWith(c+'|')){const id=k.slice(c.length+1);if(!seen.has(id))del.push({c,id,base:shadow[k].rev,del:true})}}
@@ -61,6 +61,7 @@ function applyRows(list,mine){let changed=false,foreign=false;const maps={},gone
 const saveAll=()=>{persist(true);const s=clone(shadow),m=clone(S);return saving=q.then(()=>store.set('shadow',s)).then(()=>store.set('cloud',m)).catch(()=>{})};
 const setMe=m=>{S.me=m;me={id:m.id,name:m.name,admin:m.admin,perms:m.perms||{},link:m.pid?{pid:m.pid,k:m.k||''}:null}};
 async function pull(mine){let rv=0,any=false,full=false,seen=new Set();
+ if(S.nc!==COLLS.length){S.nc=COLLS.length;S.cursor=0}/* نسخة أقدم من التطبيق كانت تتجاوز سجلات الأنواع الجديدة */
  for(;;){const r=await rpc('app_pull',{p_since:S.cursor||0,p_limit:150});
   const pk=st([r.me.admin,r.me.perms]);if(S.pk!==pk&&!full){const had=S.pk;S.pk=pk;setMe(r.me);any=true;if(had){full=true;S.cursor=0;continue}}
   if(st(S.me)!==st({...r.me,rev:S.me?.rev})){any=true}rv=r.me.rev;setMe({...r.me,rev:0});
@@ -175,7 +176,7 @@ if(on){Object.assign(A,{
  });
  addEventListener('online',()=>sync());document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});setInterval(()=>{if(!document.hidden)sync()},20000)}
 
-return{on,old,accounts,tmp:()=>!!S?.meta?.tmp,mine:()=>S?.mine,
+return{on,old,accounts,msg:x=>msg(x),proof:async q=>{await rpc('app_proof',{p:q});sync()},tmp:()=>!!S?.meta?.tmp,mine:()=>S?.mine,
  /* بلا أي صلاحية من المدير: شاشة «بياناتي» فقط */
  viewer:()=>on&&!!me&&!me.admin&&!Object.values(me.perms).some(Boolean),ver:()=>S?.me?.v||0,gate,chip,usersHTML,accGrp,sync,
  async boot(){if(!on)return;S=await store.get('cloud');shadow=await store.get('shadow')||{};if(S?.linked&&S.access&&S.me){setMe(S.me);setTimeout(sync,50)}else if(S?.access&&!S.linked){screen='wait';setTimeout(()=>run(after),50)}},
