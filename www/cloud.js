@@ -3,7 +3,7 @@
    والفرق بينها وبين db هو ما ينتظر الرفع. عند تعديل نفس السجل من جهازين تُدمج الحقول. */
 window.Cloud=(()=>{
 const cfg=window.CLOUD||{},on=!!(cfg.url&&cfg.key),base=String(cfg.url||'').replace(/\/+$/,'');
-const COLLS=['settings','people','items','books','buildings','leases','cycles','buys','charges','sales','tx','proofs','templates','log'];
+const COLLS=['settings','people','items','books','buildings','leases','cycles','buys','charges','sales','tx','proofs','aids','aidr','templates','log'];
 const LOCAL=['theme','lastBackup','rollR'];/* إعدادات تخص الجهاز نفسه */
 let S=null,shadow={},busy=null,again=false,state='',pendingN=0,team=null,timer=0,screen='login',saving=Promise.resolve();
 const st=x=>x===undefined?'':JSON.stringify(x,(k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(y=>[y,v[y]])):v);
@@ -34,7 +34,7 @@ const old=()=>on&&!!me&&!(S?.me?.v>=2);
 const strip=(c,x)=>{if(c!=='settings')return x;const o={...x};LOCAL.forEach(k=>delete o[k]);return o};
 const rows=c=>c==='settings'?[{id:'main',o:db.settings}]:(db[c]||[]).map(o=>({id:o.id,o}));
 function diff(){const up=[],del=[];
- for(const c of COLLS){if(c==='settings'&&!can('settings')||c==='buys'&&old()||c==='proofs'&&!(S?.me?.v>=6))continue;const seen=new Set();
+ for(const c of COLLS){if(c==='settings'&&!can('settings')||c==='buys'&&old()||c==='proofs'&&!(S?.me?.v>=6)||(c==='aids'||c==='aidr')&&!(S?.me?.v>=8))continue;const seen=new Set();
   for(const{id,o}of rows(c)){if(!id)continue;seen.add(id);const s=shadow[c+'|'+id],d=strip(c,o);if(!s||s.del||(c!=='log'&&st(s.d)!==st(d)))up.push({c,id,base:s?.rev||0,d:clone(d)})}
   if(c==='log'||c==='settings')continue;
   for(const k in shadow)if(!shadow[k].del&&k.startsWith(c+'|')){const id=k.slice(c.length+1);if(!seen.has(id))del.push({c,id,base:shadow[k].rev,del:true})}}

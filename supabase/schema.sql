@@ -70,6 +70,7 @@ language sql immutable set search_path = '' as $$
       when 'stall' then 'stall' when 'fund' then 'fund' when 'water' then 'utils'
       when 'elec' then 'utils' when 'rent' then 'rent' else 'debts' end)
     when coll = 'proofs' then public.app_can(m, 'fund')
+    when coll in ('aids','aidr') then public.app_can(m, 'family')
     when coll in ('sales','items','buys') then public.app_can(m, 'stall')
     when coll = 'cycles' then public.app_can(m, 'utils')
     when coll in ('buildings','leases') then public.app_can(m, 'rent')
@@ -102,7 +103,7 @@ end $$;
 create or replace function public.app_me() returns jsonb
 language sql stable security definer set search_path = '' as $$
   select jsonb_build_object('id', m.user_id, 'name', m.name, 'admin', m.admin, 'active', m.active,
-    'perms', m.perms, 'v', 7, 'pid', m.pid, 'k', m.k, 'org', o.id, 'orgName', o.name, 'rev', o.rev,
+    'perms', m.perms, 'v', 8, 'pid', m.pid, 'k', m.k, 'org', o.id, 'orgName', o.name, 'rev', o.rev,
     'code', case when m.admin and m.active then o.code end)
   from public.app_members m join public.app_orgs o on o.id = m.org_id where m.user_id = auth.uid()
 $$;
@@ -378,11 +379,12 @@ begin
     if ok and not v_del then
       ok := jsonb_typeof(d) = 'object' and (not (d ? 'amt') or jsonb_typeof(d->'amt') = 'number');
       if ok then
-        foreach k in array array['id','date','time','img','pid','ref','month','lid','bid','start','ended','cyc'] loop
+        foreach k in array array['id','date','time','img','pid','ref','month','lid','bid','start','ended','cyc','aid','rd','rt'] loop
           if d->>k ~ '[<>"]' then ok := false; end if;
         end loop;
       end if;
       if ok and v_coll in ('tx','charges','sales','buys','proofs') then ok := (d->>'date') is not null and (d ? 'amt'); end if;
+      if ok and v_coll = 'aidr' then ok := coalesce(d->>'aid','') <> '' and coalesce(d->>'pid','') <> '' and coalesce(d->>'st','') in ('wait','ok'); end if;
     end if;
 
     -- الصلاحيات
@@ -405,6 +407,10 @@ begin
               and (old.data - array['st','okBy','img']) = (d - array['st','okBy','img']))
           or (conf and not v_del and v_coll = 'sales' and 'debt' in (d->>'pay', old.data->>'pay')
               and (old.data - array['pay','pid']) = (d - array['pay','pid'])));
+      -- المساعدة المستلمة لا يغيّرها أو يحذفها إلا من يملك التعديل والحذف، أو من سلّمها خلال 10 دقائق
+      elsif has and v_coll = 'aidr' then
+        ok := ok and (power or old.deleted or old.data->>'st' <> 'ok'
+          or (old.updated_by = auth.uid() and old.updated_at > now() - interval '10 minutes'));
       elsif v_del and v_coll <> 'templates' then ok := ok and (power or own);
       end if;
       -- تأكيد وصول الحوالة لمن يملك صلاحيته فقط، حتى لو كان يملك التعديل والحذف
@@ -419,7 +425,7 @@ begin
       -- لا يُحذف شخص عليه حركات سجلها جهاز آخر
       if ok and v_del and v_coll = 'people' then
         ok := not exists (select 1 from public.app_records x where x.org_id = m.org_id and not x.deleted
-          and x.data->>'pid' = v_id and x.coll in ('tx','charges','sales','buys','leases'));
+          and x.data->>'pid' = v_id and (x.coll in ('tx','charges','sales','buys','leases') or (x.coll = 'aidr' and x.data->>'st' = 'ok')));
       end if;
     end if;
     if ok is not true then
@@ -442,7 +448,7 @@ begin
     end if;
 
     -- حركة على شخص حذفه جهاز آخر: يرجع الشخص حتى لا يختفي المبلغ
-    if not v_del and v_coll in ('tx','charges','sales','buys','leases') and exists (select 1 from public.app_records x
+    if not v_del and v_coll in ('tx','charges','sales','buys','leases','aidr') and exists (select 1 from public.app_records x
         where x.org_id = m.org_id and x.coll = 'people' and x.id = d->>'pid' and x.deleted) then
       update public.app_orgs set rev = rev + 1 where id = m.org_id returning rev into r;
       update public.app_records x set deleted = false, rev = r, updated_at = now()

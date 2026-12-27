@@ -183,7 +183,7 @@ l.run("personForm(P(D));F.save({...F.v,wn:'1',wn1:'سعاد',wd1:''})");ok('حذ
 l.run("A.depEd(D+':1');F.save({...F.v,name:'بنت معدلة'})");ok('تعديل فرد',l.run("P(D).deps[1].name+P(D).deps[1].mom")==='بنت معدلةسعاد');
 l.run("personForm(P(D));globalThis.B1=[F.check({...F.v,birth:'2999-01-01'}),F.check({...F.v,wb1:'1800-01-01'})];F.save({...F.v,birth:'1980-05-01',wn:'2',wn1:'سعاد',wn2:'ليلى',wd2:'333333333',wb2:'1990-02-03',phone:'0590000009'});personForm(P(D));globalThis.B2=[F.v.birth,F.v.wb1,F.v.wb2]");
 ok('تاريخ الميلاد لرب الأسرة والزوجات',Z('[B1.filter(Boolean).length,B2]')==='[2,["1980-05-01","","1990-02-03"]]',Z('[B1,B2]'));
-{const r=l.run("JSON.stringify(memRows([P(D)]).map(r=>[r[1],r[2],r[4],r[6],r[9]]))");l.run("globalThis.MR=memRows([P(D)])");ok('الكشف سطر لكل فرد',l.run("MR.length===1+1+2+5&&MR.every(r=>r.length===13)&&MR[1][2]==='رب الأسرة'&&MR[1][4]==='1980-05-01'&&MR[3][1]==='ليلى'&&MR[3][4]==='1990-02-03'&&MR.slice(1).every(r=>r[7]==='أب وهمي')"),r);
+{const r=l.run("JSON.stringify(memRows([P(D)]).map(r=>[r[1],r[2],r[4],r[6],r[9]]))");l.run("globalThis.MR=memRows([P(D)])");ok('الكشف سطر لكل فرد',l.run("MR.length===1+1+2+5&&MR.every(r=>r.length===15)&&MR[1][2]==='رب الأسرة'&&MR[1][4]==='1980-05-01'&&MR[3][1]==='ليلى'&&MR[3][4]==='1990-02-03'&&MR.slice(1).every(r=>r[7]==='أب وهمي')"),r);
  ok('ابن له أسرة في الكشف لا يُكرر',l.run("memRows([P(D),P('kid')]).filter(r=>r[1]==='ابن له سجل').length")===1);
  ok('سطر التاريخ لا يظهر كفرد',l.run("!kidsOf(P(D)).some(d=>d.meta)&&!kidsView(P(D)).includes('undefined')"));
  l.run("globalThis.rs=readSheet;readSheet=async()=>MR.map(r=>r.map(String));globalThis.IMX=null;globalThis.ui0=useImport;useImport=x=>{IMX=x}");await l.run("xlFile({name:'x.xlsx'})");l.run("globalThis.keepP=db.people;db.people=[];IMP.family(IMX[0][1])");
@@ -338,5 +338,39 @@ ok('إضافة عدة أشخاص دفعة واحدة تصل للأجهزة',fp.r
 await a2.do("A.addF('mf3');globalThis.PH=F.v.pid+F.v.phone;F.save({...F.v,fee:40})");ok('إضافة شخص واحد باسمه ورقمه جاهزين',a2.run("PH+P('mf3').fund.fees[0].v")==='mf3059000010340');
 a2.run("ui.fund='sub';ui.fnq='محدد';ui.fst='';V.fund()");ok('بحث الصندوق منفصل عن بحث السجل',a2.run("V.family().includes('جماعي أول')&&!V.fund().includes('جماعي ثان')&&(ui.fnq='',true)"));
 ok('من لا يملك صلاحية الصندوق لا يرى الزر',a2.run("(()=>{const m=me;me={...me,admin:false,perms:{family:true}};try{return!V.family().includes('addF')}finally{me=m}})()"));
+// المساعدات
+{const Q=x=>a2.run('JSON.stringify('+x+')'),fm2=await join('famonly',{family:true}),yr=n=>(new Date().getFullYear()-n)+'-01-01';
+a2.run("ask=(a,b,c,f)=>f();form=o=>{globalThis.F=o};ui.sel=new Set()");
+await a2.do("mutate('x',()=>{db.people.push({id:'h1',name:'مساعدة خيمة',family:true,members:4,notes:'متزوج',region:'غزة'},{id:'h2',name:'مساعدة شهيد',family:true,members:5,notes:'زوجة شهيد',region:'غزة',deps:[{name:'طفل',rel:'ابن',birth:'"+yr(8)+"'},{name:'كبير',rel:'ابن',birth:'"+yr(30)+"'},{name:'جد',rel:'أب',birth:'"+yr(75)+"'}]},{id:'h3',name:'مساعدة ملك',family:true,members:2,notes:'متزوج',region:'غزة'},{id:'h4',name:'مساعدة مطلقة',family:true,members:1,notes:'مطلق',region:'غزة'})})");
+a2.run("personForm(P('h1'))");await a2.do("F.save({...F.v,hs:'tent',nd:['preg','dis'],kn:'2',on:''})");await a2.do("personForm(P('h3'));F.save({...F.v,hs:'own'})");
+ok('المسكن والحالات تُحفظ وتبقى بعد تعديل آخر',(a2.run("personForm(P('h1'));F.save({...F.v,birth:'1990-01-01'})"),Q("(m=>[m.hs,m.nd,m.kn,m.birth])(metaOf(P('h1')))"))==='["tent",["preg","dis"],2,"1990-01-01"]',Q("metaOf(P('h1'))"));
+const inf=i=>Q("(x=>[x.kids,x.old,x.pts,Object.keys(x.c).filter(k=>x.c[k]).join()])(aidInfo(P('"+i+"')))");
+ok('حساب الاحتياج: أطفال ومسنون وأيتام وأبناء شهداء',inf('h2')==='[1,1,49,"kid,old,orph,mwife,mson"]'&&inf('h1')==='[2,0,43,"kid,preg,spec"]'&&inf('h3')==='[0,0,14,""]'&&inf('h4')==='[0,0,17,"div"]',inf('h1')+inf('h2')+inf('h3')+inf('h4'));
+const nl=(s)=>a2.run("ui.nq='مساعدة';ui.nc=new Set();ui.nh=ui.nr=ui.nl=ui.ns=ui.aidTo='';"+s+";needList().map(x=>x.p.id).join()");
+ok('الترتيب والتصفية بالفئة والمسكن',nl('')==='h2,h1,h4,h3'&&nl("ui.nc.add('preg');ui.nc.add('div')")==='h1,h4'&&nl("ui.nh='tent'")==='h1'&&nl("ui.nh='?'")==='h2,h4'&&nl("ui.ns='mem'")==='h2,h1,h3,h4',nl(''));
+nl('');a2.run("ui.fam='need';ui.topn='2';V.family();A.needTop()");await a2.do("A.aidAdd();F.fields[0].k==='t'&&F.save({t:'+'});F.save({...F.v,name:'طرود <b>تجربة',val:120,qty:5})");
+const AI=a2.run('ui.aid');await fm2.sync();
+ok('توزيع جديد بأول المستحقين يصل للجهاز الآخر',fm2.run("db.aids.length+':'+db.aidr.map(r=>r.pid+r.st).sort().join()")==='1:h1wait,h2wait',fm2.run("db.aids.length+':'+db.aidr.map(r=>r.pid+r.st).sort().join()"));
+a2.run("ui.aidTo=ui.aid;ui.sel=new Set(['h1','h3'])");await a2.do("A.aidAdd()");ok('الأسرة لا تتكرر في نفس التوزيع',a2.run('db.aidr.length')===3);
+const rid=i=>'ar_'+AI+'_'+i;await fm2.sync();fm2.run("form=o=>{globalThis.F=o};ask=(a,b,c,f)=>f();ui.aid='"+AI+"'");
+await fm2.do("A.aidGive('"+rid('h1')+"')");await a2.do("A.aidR('"+rid('h2')+"');F.save({...F.v,rt:'9:05',to:'أخوه',val:100})");await fm2.sync();await a2.sync();
+ok('الاستلام من جهازين بالوقت والقيمة والمستلم',Q("['h1','h2','h3'].map(i=>{const r=db.aidr.find(r=>r.pid===i);return[r.st,aidVal(r),r.rd===today(),r.rt?.length,r.to||'']})")==='[["ok",120,true,5,""],["ok",100,true,5,"أخوه"],["wait",120,false,null,""]]',Q('db.aidr'));
+const av=a2.run("ui.fam='aid';ui.as='';ui.aq='';ui.aid='"+AI+"';V.family()"),aw2=a2.run("ui.as='wait';V.family()");
+ok('كشف المستلم وغير المستلم',av.includes('طرود &lt;b&gt;تجربة')&&!av.includes('<b>تجربة')&&!aw2.includes('مساعدة خيمة')&&aw2.includes('مساعدة ملك')&&a2.run("ui.as='';aidRows(aidOf(ui.aid)).length")===4);
+await fm2.do("mutate('x',()=>{const r=db.aidr.find(r=>r.pid==='h2');r.val=1})");await a2.sync();ok('لا يغيّر استلاماً سجله غيره دون صلاحية',a2.run("aidVal(db.aidr.find(r=>r.pid==='h2'))")===100&&fm2.run("aidVal(db.aidr.find(r=>r.pid==='h2'))")===100&&!fm2.run("canUn(db.aidr.find(r=>r.pid==='h2'))"));
+await fm2.do("A.aidUn('"+rid('h1')+"')");await a2.sync();ok('من سلّم يستطيع إلغاء الاستلام فوراً',a2.run("db.aidr.find(r=>r.pid==='h1').st")==='wait');await fm2.do("A.aidGive('"+rid('h1')+"')");
+await fm2.do("A.aidRm('"+rid('h3')+"')");await a2.sync();ok('إزالة غير المستلم من التوزيع',a2.run("db.aidr.length")===2);await a2.do("ui.aidTo=ui.aid;ui.sel=new Set(['h3']);A.aidAdd()");await fm2.sync();ok('إعادة إضافته بعد الإزالة',fm2.run("db.aidr.some(r=>r.pid==='h3')"));
+ok('من استلم ينزل ترتيبه وتصفية من لم يستلم',nl("ui.nl='never'")==='h4,h3'&&a2.run("aidInfo(P('h2')).pts")===39,nl("ui.nl='never'"));
+await b.sync();ok('من لا يملك السجل لا يرى المساعدات',b.run('db.aids.length+db.aidr.length')===0);
+const bad=(await rpc(tk(fm2),'app_push',{p:[{c:'aidr',id:'zz',base:0,d:{id:'zz',aid:AI,pid:'h4',st:'x'}},{c:'aidr',id:'z2',base:0,d:{id:'z2',aid:AI,st:'ok'}}]}))[1].map(x=>x.s).join();ok('الخادم يرفض سجل استلام ناقصاً',bad==='denied,denied',bad);
+ok('سجل المساعدات في صفحة الشخص',a2.run("V.person('h2')").includes('المساعدات المستلمة (1)')&&a2.run("V.person('h1')").includes('خيمة'));
+a2.run("personForm(P('h2'));globalThis.TT=[];(F.del||(()=>{}))()");await a2.sync();ok('لا يُحذف من استلم مساعدة',a2.run("!!P('h2')"));
+await a2.do("A.merge();F.save({a:'h3',b:'h1'})");await fm2.sync();ok('دمج السجلات يبقي الاستلام والمسكن دون تكرار',fm2.run("db.aidr.filter(r=>r.pid==='h3').map(r=>r.st).join()+db.aidr.length+metaOf(P('h3')).hs+metaOf(P('h3')).nd.length")==='ok2own2',fm2.run("JSON.stringify([db.aidr,metaOf(P('h3'))])"));
+a2.run("ui.sel=new Set(['h4','h2'])");await a2.do("A.needH();F.save({hs:'host',nd:['sick']})");ok('تحديد المسكن لعدة أسر',Q("['h4','h2'].map(i=>metaOf(P(i)).hs+metaOf(P(i)).nd)")==='["hostsick","hostsick"]');
+await a2.do("A.aidW();F.save({...F.v,div:50})");ok('تعديل نقاط الأولوية',nl('')[1]==='4',nl(''));
+a2.run("globalThis.R5=famRows([P('h4')]).map(r=>r.map(String));globalThis.RS2=readSheet;readSheet=async()=>R5;globalThis.UI2=useImport;useImport=x=>{globalThis.IM5=x}");await a2.run("xlFile({name:'x.xlsx'})");ok('المسكن والحالات في ملف إكسل والاستيراد',Q('(f=>[f.hs,f.nd])(IM5[0][1][0])')==='["host",["sick"]]',Q('IM5'));a2.run('readSheet=RS2;useImport=UI2');
+for(const x of['needX','aidX'])a2.run("save=()=>{};A."+x+"('"+AI+"')");a2.run("A.aidDoc('"+AI+"')");
+await a2.do("A.aidDel('"+AI+"')");await fm2.sync();ok('حذف التوزيع يحذف سجلاته',fm2.run('db.aids.length+db.aidr.length')===0);a2.run("ui.fam='reg'");
+}
 for(const v of['home','stall','family','fund','utils','rent','debts','cash','reports','msg','settings'])try{a2.run(`V.${v}()`)}catch(x){ok('عرض '+v,false,x.message)}
 console.log(fails?`\n${fails} FAILED`:'\nALL PASSED');process.exit(fails?1:0);
