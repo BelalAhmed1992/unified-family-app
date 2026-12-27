@@ -99,7 +99,8 @@ td .row{flex-wrap:nowrap}
 .bar{height:8px;border-radius:9px;background:var(--line);overflow:hidden;min-width:60px}.bar i{display:block;height:100%;background:var(--pri)}
 #print{display:none}
 /* فاتورة الطابعة الحرارية (BIXOLON SRP-E300): ورق 80 مم، وصفحة التعريف (الدرايفر) 72 مم. أسود فقط */
-.roll{width:72mm;margin:0 auto;padding:2mm 1.5mm 4mm;background:#fff;color:#000;font:600 12.5px/1.5 Cairo,Tajawal,"Segoe UI",Tahoma,sans-serif}
+.roll{width:72mm;margin:0 auto;padding:2mm 1.5mm 4mm;background:#fff;color:#000;font:700 12.5px/1.5 Cairo,Tajawal,"Segoe UI",Tahoma,sans-serif}
+.roll *{color:#000!important;opacity:1!important}.roll b{font-weight:800}
 .roll h1{font-size:19px!important;font-weight:800;text-align:center;line-height:1.4}.roll h2{font-size:14px;font-weight:800;text-align:center;margin-bottom:1.5mm}
 .roll .m,.roll .q{display:flex;justify-content:space-between;gap:3mm}.roll .m span:first-child{white-space:nowrap}.roll .m b{text-align:left;overflow-wrap:anywhere}
 .roll hr{border:0;border-top:1px dashed #000;margin:2mm 0}.roll .it{padding:.8mm 0;overflow-wrap:anywhere}.roll .it b{font-size:13.5px}
@@ -338,7 +339,8 @@ function docCanvas(d){const W=1000,pd=50,rh=46,c=document.createElement('canvas'
 const docText=d=>d.text||[`*${d.title}*`,d.org,...d.meta.map(m=>m[0]+': '+m[1]),...(d.rows||[]).slice(-12).map(r=>'• '+r.filter(Boolean).join(' | ')),d.total?`*${d.total[0]}: ${d.total[1]}*`:''].filter(Boolean).join('\n');
 const waUrl=(ph,t)=>`https://wa.me/${intl(ph)}?text=${encodeURIComponent(t)}`,smsUrl=(ph,t)=>`sms:${local(ph)}?body=${encodeURIComponent(t)}`;
 /* النص العربي داخل bdi حتى لا ينقلب ترتيب الرقم والوحدة */
-const rv=x=>/[\u0621-\u064A]/.test(x)?'<bdi>'+e(x)+'</bdi>':N(x);
+/* «شيكل» كتابةً بدل الرمز ₪: الرمز يأتي من خط آخر فتظهر أطرافه ملوّنة وباهتة على الطابعة الحرارية */
+const rv=x=>{x=String(x);if(x.includes('₪'))return'<bdi>'+e(x).replace(/(-?[\d,.]+)\s*₪/g,'<span class="num">$1</span> شيكل')+'</bdi>';return/[\u0621-\u064A]/.test(x)?'<bdi>'+e(x)+'</bdi>':N(x)};
 function rollHTML(d){return'<div class="roll"><h1>'+e(d.org||db.settings.title)+'</h1><h2>'+e(d.title)+'</h2>'+d.meta.map(m=>'<div class="m"><span>'+e(m[0])+':</span><b>'+rv(m[1])+'</b></div>').join('')
  +(d.rows?.length?'<hr>'+d.rows.map(r=>'<div class="it"><b>'+e(r[0])+'</b><div class="q"><span>'+(r[1]?rv(r[1])+(r[2]?' × '+rv(r[2]):''):'')+'</span><b>'+rv(r[3])+'</b></div></div>').join(''):'')
  +(d.total?'<div class="t"><span>'+e(d.total[0])+'</span><b>'+rv(d.total[1])+'</b></div>':'')+'<p class="end">'+(d.title==='فاتورة مبيعات'?'شكراً لزيارتكم':'')+'</p></div>'}
