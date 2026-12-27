@@ -104,7 +104,7 @@ td .row{flex-wrap:nowrap}
 .roll h1{font-size:19px!important;font-weight:800;text-align:center;line-height:1.4}.roll h2{font-size:14px;font-weight:800;text-align:center;margin-bottom:1.5mm}
 .roll .m,.roll .q{display:flex;justify-content:space-between;gap:3mm}.roll .m span:first-child{white-space:nowrap}.roll .m b{text-align:left;overflow-wrap:anywhere}
 .roll hr{border:0;border-top:1px dashed #000;margin:2mm 0}.roll .it{padding:.8mm 0;overflow-wrap:anywhere}.roll .it b{font-size:13.5px}
-.roll .t{border:2px solid #000;display:flex;justify-content:space-between;align-items:center;gap:3mm;padding:1mm 2mm;font-size:15px;font-weight:800;margin-top:2mm}.roll .t b{font-size:19px}.roll .end{text-align:center;margin-top:2mm}
+.roll .t{border:2px solid #000;display:flex;justify-content:space-between;align-items:center;gap:3mm;padding:1mm 2mm;font-size:15px;font-weight:800;margin-top:2mm}.roll .t b{font-size:18px;white-space:nowrap}.roll .q b{white-space:nowrap}.roll .end{text-align:center;margin-top:2mm}
 @media(max-width:900px){
 .app{display:block}.side{display:none}
 .top{padding:calc(8px + env(safe-area-inset-top)) 12px 8px;flex-wrap:nowrap}.hi{padding:12px 14px}.top h1{font-size:16px;overflow:hidden;text-overflow:ellipsis}.srch{max-width:none;flex:1 1 130px}
@@ -341,8 +341,9 @@ const waUrl=(ph,t)=>`https://wa.me/${intl(ph)}?text=${encodeURIComponent(t)}`,sm
 /* النص العربي داخل bdi حتى لا ينقلب ترتيب الرقم والوحدة */
 /* «شيكل» كتابةً بدل الرمز ₪: الرمز يأتي من خط آخر فتظهر أطرافه ملوّنة وباهتة على الطابعة الحرارية */
 const rv=x=>{x=String(x);if(x.includes('₪'))return'<bdi>'+e(x).replace(/(-?[\d,.]+)\s*₪/g,'<span class="num">$1</span> شيكل')+'</bdi>';return/[\u0621-\u064A]/.test(x)?'<bdi>'+e(x)+'</bdi>':N(x)};
+const rn=x=>rv(String(x??'').replace(/\s*₪/g,''));/* أسطر الأصناف: الرقم وحده حتى يبقى بسطر واحد */
 function rollHTML(d){return'<div class="roll"><h1>'+e(d.org||db.settings.title)+'</h1><h2>'+e(d.title)+'</h2>'+d.meta.map(m=>'<div class="m"><span>'+e(m[0])+':</span><b>'+rv(m[1])+'</b></div>').join('')
- +(d.rows?.length?'<hr>'+d.rows.map(r=>'<div class="it"><b>'+e(r[0])+'</b><div class="q"><span>'+(r[1]?rv(r[1])+(r[2]?' × '+rv(r[2]):''):'')+'</span><b>'+rv(r[3])+'</b></div></div>').join(''):'')
+ +(d.rows?.length?'<hr>'+d.rows.map(r=>'<div class="it"><b>'+e(r[0])+'</b><div class="q"><span>'+(r[1]?rv(r[1])+(r[2]?' × '+rn(r[2]):''):'')+'</span><b>'+rn(r[3])+'</b></div></div>').join(''):'')
  +(d.total?'<div class="t"><span>'+e(d.total[0])+'</span><b>'+rv(d.total[1])+'</b></div>':'')+'<p class="end">'+(d.title==='فاتورة مبيعات'?'شكراً لزيارتكم':'')+'</p></div>'}
 /* بلا مقاس صفحة: يُستعمل رول الطابعة (72×3276 مم) فتبدأ الفاتورة من أعلاه، وتعريف BIXOLON يقص بعد آخر سطر.
    تحديد طول هنا يجعل المتصفح يوسّط الفاتورة داخل الرول ويطبع فراغاً طويلاً قبلها */
