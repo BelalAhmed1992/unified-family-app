@@ -303,7 +303,7 @@ ok('الأجهزة الأخرى والمشترك يرون التأكيد',fp.run
 a2.run("ask=(a,b,c,f)=>f();A.fno('pr_test12345')");await a2.sync();await g2.sync();ok('الرفض لا يضيف مالاً ويظهر للمشترك',a2.run("cashOf({book:'fund'}).ILS")===f0+50&&g2.run('V.mine()').includes('لم يُقبل'));
 // كل خيارات اللوحة
 a2.run("form=o=>{globalThis.F=o};copy=t=>{globalThis.CP=t};waGo=(p,t)=>{globalThis.WA=[p,t]};shareText=(t,x)=>{globalThis.SH=x}");
-a2.run("A.member('');F.save({pid:'new:مشترك لوحة',phone:'0590000099',note:'يدفع عن والده',fee:100,from:addM(thisM(),-1),open:30})");const nid=a2.run("db.people.find(p=>p.name==='مشترك لوحة').id"),fr=()=>a2.run("(x=>[x.prev,x.tot,x.need,x.due,x.mrem,x.st].join())(fundRow(P('"+nid+"'),thisM()))");
+a2.run("db.people.push({id:'lw',name:'مشترك لوحة',family:true});A.member('');F.save({pid:'lw',phone:'0590000099',note:'يدفع عن والده',fee:100,from:addM(thisM(),-1),open:30})");const nid=a2.run("db.people.find(p=>p.name==='مشترك لوحة').id"),fr=()=>a2.run("(x=>[x.prev,x.tot,x.need,x.due,x.mrem,x.st].join())(fundRow(P('"+nid+"'),thisM()))");
 ok('إضافة مشترك برقمه ورصيده السابق وملاحظته',fr()==='30,30,200,170,100,unpaid'&&a2.run("P('"+nid+"').phone+P('"+nid+"').fund.note")==='0590000099يدفع عن والده',fr());
 await a2.run("ui.fm=thisM();A.payM('"+nid+"');F.save({...F.v,amt:40})");await a2.sync();await new Promise(r=>setTimeout(r,60));ok('دفعة جزئية وسندها',fr()==='30,70,200,130,60,partial'&&a2.run("JP.pid")===nid,fr());
 a2.run("A.fexp();F.save({...F.v,note:'مساعدة زواج',ben:'فلان',amt:20})");const xv=a2.run("ui.fund='exp';V.fund()");ok('المصروف يُخصم ويظهر المستفيد',a2.run("cashOf({book:'fund'}).ILS")===f0+50+30+40-20&&xv.includes('<b>مساعدة زواج</b>')&&xv.includes('فلان'),a2.run("cashOf({book:'fund'}).ILS"));
@@ -311,7 +311,7 @@ ok('كل تبويبات اللوحة وتصفياتها',a2.run("['sub','proofs'
 a2.run("A.lateCp();A.fundSum();A.fdebt('"+nid+"')");ok('الكشف والتقرير والمطالبة',a2.run("CP.includes('مشترك لوحة')&&CP.includes('130 ₪')&&SH.includes('جماعي ثان')&&SH.includes('باقي 60')&&WA[0]==='0590000099'&&WA[1].includes('130 ₪')"),a2.run("CP+SH+WA"));
 a2.run("A.fwa('"+nid+":')");ok('تذكير وسند واتساب ورابط البوابة',a2.run("WA[1].includes('60 ₪')&&(A.fwa(':'+JP.id),WA[1].includes('40 ₪'))&&(A.finv(),SH.includes('https://'))&&(A.fmv('-1'),ui.fm===addM(thisM(),-1))&&(A.fmv('1'),true)"));
 a2.run("A.fset();F.save({fund:'صندوق تجربة',treasurer:'أمين تجربة'});A.fdel('"+nid+"')");await a2.sync();await fp.sync();ok('الإعدادات وإيقاف الاشتراك تصل للأجهزة',fp.run("db.settings.fund+db.settings.treasurer+(P('"+nid+"').fund.to===thisM())")==='صندوق تجربةأمين تجربةtrue');
-await a2.do("A.member('');F.save({pid:'new:بلا دفعات',phone:'',note:'',fee:10,from:thisM(),open:0});A.fdel(db.people.find(p=>p.name==='بلا دفعات').id)");await fp.sync();ok('حذف مشترك بلا دفعات يبقي اسمه',fp.run("(p=>!!p&&!p.fund)(db.people.find(p=>p.name==='بلا دفعات'))"));
+await a2.do("db.people.push({id:'bd',name:'بلا دفعات',family:true});A.member('');F.save({pid:'bd',phone:'',note:'',fee:10,from:thisM(),open:0});A.fdel(db.people.find(p=>p.name==='بلا دفعات').id)");await fp.sync();ok('حذف مشترك بلا دفعات يبقي اسمه',fp.run("(p=>!!p&&!p.fund)(db.people.find(p=>p.name==='بلا دفعات'))"));
 a2.run("A.fport();F.save({...F.v,pid:'g2',month:thisM(),amt:5,acc:'cash'})");await a2.sync();await fp.sync();ok('أمين الصندوق يرفع إشعاراً عن مشترك',fp.run("proofs().some(q=>q.pid==='g2'&&q.acc==='cash'&&q.amt===5)"));
 // المدير يحذف المستخدمين
 const ids=async p=>mid(p),gid=await ids('0590000082'),ex=async i=>(await B.pg.query('select (select count(*) from auth.users where id=$1)::int+(select count(*) from app_members where user_id=$1)::int n',[i])).rows[0].n;
@@ -322,5 +322,12 @@ const n0t=a2.run("db.tx.filter(t=>t.pid==='g2').length");a2.run("ask=(a,b,c,f)=>
 ok('حذف المستخدم يلغي دخوله ويمسح جهازه وتبقى سجلاته',await ex(gid)===0&&g2.run('me')===null&&a2.run("!!P('g2')&&db.tx.filter(t=>t.pid==='g2').length")===n0t&&n0t>0,JSON.stringify([...a2.log].slice(-3)));
 ok('المحذوف لا يدخل بكلمته',(await newAcc(['0590000082','123456789'])).run('me')===null);await tm();
 const g3=await newAcc(await cd('g2:h'));ok('يمكن إنشاء حساب جديد له بعد الحذف',g3.run('me?.link?.pid')==='g2');
+// المشترك من سجل العائلة فقط
+await a2.do("mutate('x',()=>{db.people.push({id:'kh',name:'خميس تجربة',phone:'0590000095',fund:{from:thisM(),fees:[{from:thisM(),v:5}]}},{id:'nf',name:'زبون بسطة'},{id:'fy',name:'فرد مسجل',family:true})})");
+ok('لا يُقبل مشترك خارج سجل العائلة',a2.run("A.member('');[!!F.check({pid:'nf'}),!!F.check({pid:'new:غريب'}),!!F.check({pid:null}),!!F.check({pid:'g2'}),F.check({pid:'fy'})].join()")==='true,true,true,true,'&&a2.run("F.fields[0].fam")===1);
+ok('البحث يعرض أهل السجل ويوجّه لإضافة غيرهم',a2.run("famSug('فرد مسجل').includes('data-pick=\"fy\"')&&!famSug('').includes('nf')&&/famAdd\" data-x=\"nf/.test(famSug('زبون'))&&!/data-pick/.test(famSug('زبون'))&&/famNew/.test(famSug('اسم جديد'))&&!/data-pick/.test(famSug('اسم جديد'))"));
+const mv0=a2.run("ui.fund='mem';V.fund()");a2.run("A.famAdd('kh')");const fk=a2.run("F.v.family");await a2.do("F.save({...F.v,sts:'متزوج'})");await tm();
+ok('المشترك القديم يُضاف للسجل فيظهر في إنشاء الحسابات',/famAdd" data-x="kh"/.test(mv0)&&fk===true&&a2.run("P('kh').family===true&&!!P('kh').fund&&!V.fund().includes('data-x=\"kh\">إضافته')")&&a2.run('Cloud.usersHTML()').includes('data-x="kh:h"'));
+fp.run("form=o=>{globalThis.F2=o};A.member('')");ok('من لا يرى السجل لا يضيف مشتركاً',fp.run("typeof F2")==='undefined');
 for(const v of['home','stall','family','fund','utils','rent','debts','cash','reports','msg','settings'])try{a2.run(`V.${v}()`)}catch(x){ok('عرض '+v,false,x.message)}
 console.log(fails?`\n${fails} FAILED`:'\nALL PASSED');process.exit(fails?1:0);
