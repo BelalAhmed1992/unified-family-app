@@ -256,6 +256,13 @@ ok('إصدار كلمة جديدة يُنهي الجلسات القديمة',(aw
 await a2.run("A.acS()");a2.run("MD=''");await a2.run("F.save({name:'محاسب جديد',phone:'0590000070',p_stall:true})");const wk=PW(),wkd=await newAcc(wk);ok('إضافة مستخدم للعمل بصلاحياته',wkd.run("me.name+can('stall')+can('fund')")==='محاسب جديدtruefalse',wk.join());
 await cd('fz:h','0590000070');await wkd.sync();ok('نفس الرقم يُربط بسجله دون حساب ثانٍ',wkd.run("me.link?.pid+can('stall')")==='fztrue');
 ok('المدير بالبريد لا تُغيَّر كلمته من هنا',/EMAIL_ACCOUNT/.test((await rpc(tokA(),'app_account',{p_phone:'0590000088',p_user:B.users.get('admin@example.test').id}))[1].message));
+// بحث الأصناف والفاتورة الحرارية
+l.run("db.items.push({id:'q1',name:'بندورة طازجة',cat:'خضار بحث',unit:'pc',price:4},{id:'q2',name:'بندورة كرزية',cat:'أخرى بحث',unit:'pc',price:6},{id:'q3',name:'أناناس',cat:'خضار بحث',unit:'pc',price:9},{id:'q4',name:'أناناس محذوف',cat:'خضار بحث',unit:'pc',price:9,off:true});ui.cat='خضار بحث'");
+ok('بحث الأصناف في كل الأقسام',l.run("[itemsQ('بندوره'),itemsQ('طازجه بندورة'),itemsQ('اناناس'),itemsQ('غير موجود'),itemsQ('')].map(x=>x.map(i=>i.id).join('+')).join()")==='q1+q2,q1,q3,,q1+q3',l.run("[itemsQ('بندوره'),itemsQ('')].map(x=>x.map(i=>i.id).join('+')).join()"));
+l.run("ui.cart=[];ui.stall='pos';iqGo({value:'بندورة',dataset:{iq:'cart'}})");ok('Enter لا يختار عند تعدد النتائج',l.run("ui.cart.length")===0);
+l.run("ui.iq='اناناس';iqGo({value:'اناناس',dataset:{iq:'cart'}})");ok('Enter يضيف الصنف الوحيد ويمسح البحث',l.run("ui.cart.length===1&&ui.cart[0].id==='q3'&&ui.iq===''"));
+l.run("A.saleSave();globalThis.DD=null;docModal=d=>{DD=d};invoice(db.sales.at(-1))");const rh=l.run("rollHTML(DD)");ok('الفاتورة الحرارية فيها الصنف والرقم والمجموع',rh.includes('أناناس')&&rh.includes(l.run("db.sales.at(-1).no"))&&rh.includes('9 ₪')&&rh.includes('شكراً'),rh);
+ok('طول الورقة بطول الفاتورة',l.run("rollMM(100)===74&&rollMM(960)===257"));
 // إنشاء حساب للكل
 await a2.do("mutate('x',()=>{db.people.push({id:'g1',notes:'متزوج',name:'جماعي أول',family:true,phone:'0590000081'},{id:'g2',notes:'مطلق - ملاحظة',name:'جماعي ثان',family:true,phone:'0590000082'},{id:'g3',notes:'أرملة',name:'جماعي مكرر',family:true,phone:'0590000081'},{id:'s1',name:'أعزب أول',notes:'أعزب - ملاحظة',family:true,phone:'0590000091'},{id:'s2',name:'بلا حالة',family:true,phone:'0590000092'},{id:'g4',notes:'متزوج',name:'جماعي بلا رقم',family:true},{id:'g5',name:'ليس من العائلة',phone:'0590000085'})})");
 const tm=async()=>{a2.run("A.cTeam()");a2.run("Cloud.usersHTML()");await new Promise(r=>setTimeout(r,120))};await tm();
