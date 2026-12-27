@@ -307,7 +307,7 @@ a2.run("db.people.push({id:'lw',name:'مشترك لوحة',family:true});A.membe
 ok('إضافة مشترك برقمه ورصيده السابق وملاحظته',fr()==='30,30,200,170,100,unpaid'&&a2.run("P('"+nid+"').phone+P('"+nid+"').fund.note")==='0590000099يدفع عن والده',fr());
 await a2.run("ui.fm=thisM();A.payM('"+nid+"');F.save({...F.v,amt:40})");await a2.sync();await new Promise(r=>setTimeout(r,60));ok('دفعة جزئية وسندها',fr()==='30,70,200,130,60,partial'&&a2.run("JP.pid")===nid,fr());
 a2.run("A.fexp();F.save({...F.v,note:'مساعدة زواج',ben:'فلان',amt:20})");const xv=a2.run("ui.fund='exp';V.fund()");ok('المصروف يُخصم ويظهر المستفيد',a2.run("cashOf({book:'fund'}).ILS")===f0+50+30+40-20&&xv.includes('<b>مساعدة زواج</b>')&&xv.includes('فلان'),a2.run("cashOf({book:'fund'}).ILS"));
-ok('كل تبويبات اللوحة وتصفياتها',a2.run("['sub','proofs','late','pays','exp','mem'].map(k=>{ui.fund=k;return V.fund().includes('class=\"on\"')}).every(Boolean)&&(ui.fund='sub',ui.fst='partial',V.fund().includes('مشترك لوحة'))&&(ui.fst='paid',!V.fund().includes('مشترك لوحة'))&&(A.clr('fst'),ui.fq='0590000099',V.fund().includes('مشترك لوحة')&&!V.fund().includes('جماعي ثان'))&&(ui.fq='',ui.fmt='bank',V.fund().includes('جماعي ثان')&&!V.fund().includes('مشترك لوحة'))&&(ui.fmt='',true)"));
+ok('كل تبويبات اللوحة وتصفياتها',a2.run("['sub','proofs','late','pays','exp','mem'].map(k=>{ui.fund=k;return V.fund().includes('class=\"on\"')}).every(Boolean)&&(ui.fund='sub',ui.fst='partial',V.fund().includes('مشترك لوحة'))&&(ui.fst='paid',!V.fund().includes('مشترك لوحة'))&&(A.clr('fst'),ui.fnq='0590000099',V.fund().includes('مشترك لوحة')&&!V.fund().includes('جماعي ثان'))&&(ui.fnq='',ui.fmt='bank',V.fund().includes('جماعي ثان')&&!V.fund().includes('مشترك لوحة'))&&(ui.fmt='',true)"));
 a2.run("A.lateCp();A.fundSum();A.fdebt('"+nid+"')");ok('الكشف والتقرير والمطالبة',a2.run("CP.includes('مشترك لوحة')&&CP.includes('130 ₪')&&SH.includes('جماعي ثان')&&SH.includes('باقي 60')&&WA[0]==='0590000099'&&WA[1].includes('130 ₪')"),a2.run("CP+SH+WA"));
 a2.run("A.fwa('"+nid+":')");ok('تذكير وسند واتساب ورابط البوابة',a2.run("WA[1].includes('60 ₪')&&(A.fwa(':'+JP.id),WA[1].includes('40 ₪'))&&(A.finv(),SH.includes('https://'))&&(A.fmv('-1'),ui.fm===addM(thisM(),-1))&&(A.fmv('1'),true)"));
 a2.run("A.fset();F.save({fund:'صندوق تجربة',treasurer:'أمين تجربة'});A.fdel('"+nid+"')");await a2.sync();await fp.sync();ok('الإعدادات وإيقاف الاشتراك تصل للأجهزة',fp.run("db.settings.fund+db.settings.treasurer+(P('"+nid+"').fund.to===thisM())")==='صندوق تجربةأمين تجربةtrue');
@@ -329,5 +329,14 @@ ok('البحث يعرض أهل السجل ويوجّه لإضافة غيرهم',
 const mv0=a2.run("ui.fund='mem';V.fund()");a2.run("A.famAdd('kh')");const fk=a2.run("F.v.family");await a2.do("F.save({...F.v,sts:'متزوج'})");await tm();
 ok('المشترك القديم يُضاف للسجل فيظهر في إنشاء الحسابات',/famAdd" data-x="kh"/.test(mv0)&&fk===true&&a2.run("P('kh').family===true&&!!P('kh').fund&&!V.fund().includes('data-x=\"kh\">إضافته')")&&a2.run('Cloud.usersHTML()').includes('data-x="kh:h"'));
 fp.run("form=o=>{globalThis.F2=o};A.member('')");ok('من لا يرى السجل لا يضيف مشتركاً',fp.run("typeof F2")==='undefined');
+// من سجل العائلة إلى الصندوق
+await a2.do("mutate('x',()=>{for(const i of[1,2,3])db.people.push({id:'mf'+i,name:'محدد '+i,phone:'059000010'+i,family:true});db.people.push({id:'mx',name:'خارج السجل'})})");
+a2.run("ui.fq='';ui.sel=new Set(['mf1','mf2','kh','mx']);form=o=>{globalThis.F=o}");const fv=a2.run('V.family()');
+ok('زر الصندوق لكل اسم وللمحددين',fv.includes('إضافة للصندوق (2)')&&fv.includes('data-a="addF" data-x="mf1"')&&/data-a="member" data-x="kh"/.test(fv));
+await a2.do("A.addF('');F.save({fee:30,from:thisM()})");await fp.sync();
+ok('إضافة عدة أشخاص دفعة واحدة تصل للأجهزة',fp.run("['mf1','mf2','mf3','mx'].map(i=>P(i)?.fund?.fees?.[0].v||0).join()")==='30,30,0,0'&&a2.run("ui.sel.size+','+P('kh').fund.fees[0].v")==='0,5',fp.run("['mf1','mf2','mf3','mx'].map(i=>P(i)?.fund?.fees?.[0].v||0).join()"));
+await a2.do("A.addF('mf3');globalThis.PH=F.v.pid+F.v.phone;F.save({...F.v,fee:40})");ok('إضافة شخص واحد باسمه ورقمه جاهزين',a2.run("PH+P('mf3').fund.fees[0].v")==='mf3059000010340');
+a2.run("ui.fund='sub';ui.fnq='محدد';ui.fst='';V.fund()");ok('بحث الصندوق منفصل عن بحث السجل',a2.run("V.family().includes('جماعي أول')&&!V.fund().includes('جماعي ثان')&&(ui.fnq='',true)"));
+ok('من لا يملك صلاحية الصندوق لا يرى الزر',a2.run("(()=>{const m=me;me={...me,admin:false,perms:{family:true}};try{return!V.family().includes('addF')}finally{me=m}})()"));
 for(const v of['home','stall','family','fund','utils','rent','debts','cash','reports','msg','settings'])try{a2.run(`V.${v}()`)}catch(x){ok('عرض '+v,false,x.message)}
 console.log(fails?`\n${fails} FAILED`:'\nALL PASSED');process.exit(fails?1:0);
