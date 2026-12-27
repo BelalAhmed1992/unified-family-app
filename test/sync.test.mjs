@@ -374,5 +374,8 @@ await a2.do("A.aidDel('"+AI+"')");await fm2.sync();ok('حذف التوزيع ي�
 }
 ok('شعار كل مستند حسب نشاطه',a2.run("[bookLogo('rent'),bookLogo('fund'),bookLogo('stall'),docLogo({}),docLogo({lg:''})].join()")==='re,,co,co,');
 a2.run("LOGOS={co:'C',re:'R'}");ok('الشعار في الفاتورة وليس في سند الصندوق',a2.run("rollHTML({title:'فاتورة مبيعات',meta:[]}).includes('src=\"C\"')&&!rollHTML({lg:'',title:'سند قبض',meta:[]}).includes('<img')&&V.rent().includes('src=\"R\"')"));
+ok('الدعاء الافتراضي الجديد',a2.run("blank().settings.dua.includes('الحاج احمد حسن أبو هاني')"));
+await a2.do("db.settings.dua=DUA0;persist()");await a2.do("render();persist()");ok('الدعاء القديم المحفوظ يُستبدل ويصل للخادم',a2.run("db.settings.dua===DUA")&&(await B.pg.query("select data->>'dua' d from app_records where coll='settings'")).rows[0].d.includes('احمد حسن'));
+a2.run("db.settings.dua='نص خاص';render()");ok('النص الخاص لا يتغير',a2.run("db.settings.dua")==='نص خاص');a2.run("db.settings.dua=DUA");
 for(const v of['home','stall','family','fund','utils','rent','debts','cash','reports','msg','settings'])try{a2.run(`V.${v}()`)}catch(x){ok('عرض '+v,false,x.message)}
 console.log(fails?`\n${fails} FAILED`:'\nALL PASSED');process.exit(fails?1:0);
