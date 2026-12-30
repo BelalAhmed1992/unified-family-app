@@ -422,6 +422,10 @@ ok('من دفع ومن لم يدفع',R("return monthRows(addM(thisM(),-1)).map(
 ok('كشف المالك',R("let D;const k=docModal;docModal=d=>{D=d};ownStmt(OB.terms[0].pid);docModal=k;return D.rows.length===3&&D.total[1].includes('500')"),R("let D;const k=docModal;docModal=d=>{D=d};ownStmt(OB.terms[0].pid);docModal=k;return JSON.stringify([D.rows,D.total])"));
 ok('المالك محمي من الحذف',R("return inTerms(OB.terms[0].pid)&&inTerms(OB.terms[0].e1)&&!inTerms(PA)"));
 for(const v of['sh','mg',''])for(const p of['pay','fund','build'])try{R("ui.rentO='"+v+"';ui.rent='"+p+"';V.rent();V.reports()")}catch(x){ok('عرض '+p+v,false,x.message)}
+/* حذف عقد عليه دفعات */
+R("globalThis.TB=[db.leases,db.tx];db.leases=[...db.leases];db.leases.push({id:'z1',pid:PA,bid:SB.id,unit:'z',cur:'ILS',rents:[{from:'2020-01',v:100}],start:'2020-01',sd:'2020-01-01',months:1,day:1,ended:'2020-01'});db.tx=[...db.tx];addTx({dir:'in',cat:'receipt',book:'rent',pid:PA,lid:'z1',amt:100});db.tx.push({id:'old1',dir:'in',cat:'receipt',book:'rent',pid:PA,cur:'ILS',acc:'cash',st:'ok',amt:70,month:'2020-01',date:'2020-01-05'});globalThis.N0=db.tx.length;const k=ask;ask=(a,b,c,f)=>{globalThis.MSG=b;f()};A.leaseDel('z1');ask=k");
+ok('حذف العقد يحذف دفعاته وحدها',R("return !db.leases.some(l=>l.id==='z1')&&db.leases.length===3&&db.tx.length===N0-2&&MSG.includes('170')&&db.tx.some(t=>t.lid==='s1')&&db.tx.some(t=>t.lid==='o1')"),a2.run('MSG'));
+R("[db.leases,db.tx]=TB");
 for(const v of['due','leases','end','build'])try{a2.run("ui.rent='"+v+"';V.rent()")}catch(x){ok('صفحة العقارات '+v,false,x.message)}
 R("db=JSON.parse(keep[0]);form=keep[1];modal=keep[2];IX=null;ui.rent='due';persist();render()")}
 for(const v of['home','stall','family','fund','utils','rent','debts','cash','reports','msg','settings'])try{a2.run(`V.${v}()`)}catch(x){ok('عرض '+v,false,x.message)}
