@@ -413,6 +413,9 @@ R("addTx({dir:'in',cat:'receipt',book:'rent',pid:PA,lid:'o1',amt:500,acc:'bank'}
 ok('الحوالة المعلقة والخصم لا يدخلان الصندوقين',R("const F=rentFunds();return F.co.ILS===950&&F.sh.ILS===1050")&&inv());
 R("outForm('own_pay',OB.terms[0].pid);globalThis.C2=FM.check({...FM.v,amt:901});FM.save({...FM.v,amt:400,cur:'ILS'})");
 ok('التسليم للمالك ينقص حقه فقط',a2.run('!!C2')&&R("const F=rentFunds();return F.own[OB.terms[0].pid].left.ILS===500&&F.sh.ILS===1050&&F.co.ILS===550")&&inv());
+R("globalThis.OT=db.tx.find(t=>t.cat==='own_pay');globalThis.NT=db.tx.length;A.outL('own:'+OT.pid);globalThis.C5=[FM.v.amt,FM.check({...FM.v,amt:901}),FM.check({...FM.v,amt:900})];FM.save({...FM.v,amt:150})");
+ok('تعديل المسلّم للمالك يرجع الفرق لحقه',R("const F=rentFunds();return C5[0]===400&&!!C5[1]&&!C5[2]&&db.tx.length===NT&&OT.amt===150&&F.own[OT.pid].left.ILS===750&&F.sh.ILS===1050")&&inv());
+R("A.outE(OT.id);FM.save({...FM.v,amt:400})");ok('إرجاع التعديل',R("return rentFunds().own[OT.pid].left.ILS===500"));
 R("outForm('emp_pay',null,'s');FM.save({...FM.v,amt:20,cur:'ILS'})");ok('صرف نصيب الموظف',R("return rentFunds().emp['s:'].left.ILS===0")&&inv());
 R("A.build(OB.id);globalThis.FV=FM.v;FM.save({...FM.v,c:20,f:5,s:5,from:nextDay(today())})");
 ok('تغيير النسب لا يغير الماضي',R("return OB.terms.length===2&&rentFunds().own[OB.terms[0].pid].due.ILS===900&&FV.c===10&&bTerm(OB,nextDay(today())).c===20")&&inv());
