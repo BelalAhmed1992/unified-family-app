@@ -397,10 +397,31 @@ ok('الإخلاء يفرّغ الوحدة ويرجع التأمين',R("const b
 ok('عقد قديم بلا وحدة يُطابق بالاسم',R("const b=db.buildings.at(-1);db.leases.push({id:'old1',pid:db.leases.at(-1).pid,bid:b.id,unit:'2',cur:'ILS',start:thisM(),months:12,day:1,rents:[{from:thisM(),v:300}]});return uLease(b,b.units[1])?.id==='old1'"));
 R("A.build('');FM.save({name:'عقار العدد',nf:3,ns:2});globalThis.CB=db.buildings.at(-1)");
 ok('عدد الشقق والحواصل ينشئ الوحدات',R("return CB.units.map(uLabel).join()")==='شقة 1,شقة 2,شقة 3,حاصل 1,حاصل 2');
-R("db.leases.push({id:'cn1',pid:db.people[0].id,bid:CB.id,unit:'1',cur:'ILS',start:thisM(),months:12,day:1,rents:[{from:thisM(),v:300}]});CB.units.find(u=>u.name==='2').name='5';A.build(CB.id);globalThis.CK=[FM.v.nf,FM.v.ns,FM.check({nf:2,ns:2}),FM.check({nf:3.5,ns:2}),FM.check({nf:4,ns:2})];FM.save({name:'عقار العدد',nf:4,ns:2})");
+R("db.leases.push({id:'cn1',pid:db.people[0].id,bid:CB.id,unit:'1',cur:'ILS',start:thisM(),months:12,day:1,rents:[{from:thisM(),v:300}]});CB.units.find(u=>u.name==='2').name='5';A.build(CB.id);globalThis.CK=[FM.v.nf,FM.v.ns,FM.check({nf:2,ns:2}),FM.check({nf:3.5,ns:2}),FM.check({nf:4,ns:2,from:today()})];FM.save({name:'عقار العدد',nf:4,ns:2})");
 ok('زيادة العدد تكمل الناقص، والتقليل لا يحذف',R("return CK[0]===3&&CK[1]===2&&!!CK[2]&&!!CK[3]&&!CK[4]&&CB.units.filter(u=>u.type==='شقة').map(u=>u.name).join()==='1,5,3,2'"),R("return JSON.stringify([CK,CB.units])"));
 ok('الفارغ والمؤجر لكل نوع بلا تكرار',R("const x=uStat([CB]);return JSON.stringify([x.all,x.on,x.t['شقة'],x.t['حاصل']])")==='[6,1,{"all":4,"on":1},{"all":2,"on":0}]');
 ok('تصفية الفارغ',R("ui.rent='build';ui.rentF='off';const a=V.rent();ui.rentF='on';const b=V.rent();ui.rentF='all';return a.includes('حاصل 2')&&!b.includes('حاصل 2')&&b.includes('شقة 1')"));
+/* الملكية والصندوقان */
+R("db.tx=db.tx.filter(t=>t.book!=='rent');db.leases=[];db.buildings=[];A.build('');globalThis.C1=FM.check({own:'mg',c:10,f:6,s:5});FM.save({name:'ملك شهد',nf:1,own:'sh'});A.build('');FM.save({name:'ملك الغير',nf:2,own:'mg',opid:'new:مالك أصلي',c:10,f:3,s:2,e1:'new:موظف متابعة',e2:null});globalThis.SB=db.buildings[0];globalThis.OB=db.buildings[1];const L=(id,b,i,p,cur='ILS')=>db.leases.push({id,pid:getPerson(p).id,bid:b.id,uid:b.units[i].id,unit:b.units[i].name,cur,rents:[{from:addM(thisM(),-1),v:1000}],start:addM(thisM(),-1),sd:addM(thisM(),-1)+'-01',months:12,day:1});L('s1',SB,0,'مستأجر أ');L('o1',OB,0,'مستأجر أ');L('o2',OB,1,'مستأجر ب','USD');globalThis.PA=db.leases[0].pid;globalThis.PB=db.leases[2].pid;IX=null");
+const bal2="JSON.stringify((F=>[F.sh,F.co])(rentFunds()))",inv=()=>R("const F=rentFunds(),a=cashOf({book:'rent'});return Object.keys({...a,...F.sh,...F.co}).every(c=>Math.abs((F.sh[c]||0)+(F.co[c]||0)-(a[c]||0))<.005)");
+ok('نسب الموظفين لا تتجاوز العمولة',a2.run('!!C1'));
+R("addTx({dir:'in',cat:'receipt',book:'rent',pid:PA,lid:'s1',amt:1000});addTx({dir:'in',cat:'receipt',book:'rent',pid:PA,lid:'o1',amt:1000});addTx({dir:'in',cat:'receipt',book:'rent',pid:PB,amt:333.33,cur:'USD'});IX=null");
+ok('ملك شهد كامل للشركة، وملك الغير يُقسم',R('return '+bal2)==='[{"ILS":1050,"USD":16.66},{"ILS":950,"USD":316.67}]'&&inv(),R('return '+bal2));
+ok('حق المالك ونصيب الموظف',R("const F=rentFunds(),o=OB.terms[0];return F.own[o.pid].left.ILS===900&&F.emp['f:'+o.e1].left.ILS===30&&F.emp['s:'].left.ILS===20"));
+ok('دفعة العقد تسدد عقدها فقط',R("return lDue(db.leases[0]).ILS===1000&&lDue(db.leases[1]).ILS===1000"));
+R("addTx({dir:'in',cat:'receipt',book:'rent',pid:PA,lid:'o1',amt:500,acc:'bank'});addTx({dir:'in',cat:'receipt',book:'rent',pid:PA,lid:'o1',amt:100,acc:'none'});IX=null");
+ok('الحوالة المعلقة والخصم لا يدخلان الصندوقين',R("const F=rentFunds();return F.co.ILS===950&&F.sh.ILS===1050")&&inv());
+R("outForm('own_pay',OB.terms[0].pid);globalThis.C2=FM.check({...FM.v,amt:901});FM.save({...FM.v,amt:400,cur:'ILS'})");
+ok('التسليم للمالك ينقص حقه فقط',a2.run('!!C2')&&R("const F=rentFunds();return F.own[OB.terms[0].pid].left.ILS===500&&F.sh.ILS===1050&&F.co.ILS===550")&&inv());
+R("outForm('emp_pay',null,'s');FM.save({...FM.v,amt:20,cur:'ILS'})");ok('صرف نصيب الموظف',R("return rentFunds().emp['s:'].left.ILS===0")&&inv());
+R("A.build(OB.id);globalThis.FV=FM.v;FM.save({...FM.v,c:20,f:5,s:5,from:nextDay(today())})");
+ok('تغيير النسب لا يغير الماضي',R("return OB.terms.length===2&&rentFunds().own[OB.terms[0].pid].due.ILS===900&&FV.c===10&&bTerm(OB,nextDay(today())).c===20")&&inv());
+R("A.build(OB.id);FM.save({...FM.v})");ok('حفظ بلا تغيير لا يضيف اتفاقاً',R("return OB.terms.length")===2);
+R("addTx({dir:'out',cat:'expense',book:'rent',amt:50,note:'صيانة'})");ok('المصروف من صندوق شهد',R("return rentFunds().sh.ILS===1000")&&inv());
+ok('من دفع ومن لم يدفع',R("return monthRows(addM(thisM(),-1)).map(r=>r.l.id+r.st).sort().join()")==='o1ok,o2part,s1ok'&&R("return monthRows(thisM()).find(r=>r.l.id==='s1').st")!=='ok',R("return JSON.stringify([-1,0].map(k=>monthRows(addM(thisM(),k)).map(r=>r.l.id+r.st)))"));
+ok('كشف المالك',R("let D;const k=docModal;docModal=d=>{D=d};ownStmt(OB.terms[0].pid);docModal=k;return D.rows.length===3&&D.total[1].includes('500')"),R("let D;const k=docModal;docModal=d=>{D=d};ownStmt(OB.terms[0].pid);docModal=k;return JSON.stringify([D.rows,D.total])"));
+ok('المالك محمي من الحذف',R("return inTerms(OB.terms[0].pid)&&inTerms(OB.terms[0].e1)&&!inTerms(PA)"));
+for(const v of['sh','mg',''])for(const p of['pay','fund','build'])try{R("ui.rentO='"+v+"';ui.rent='"+p+"';V.rent();V.reports()")}catch(x){ok('عرض '+p+v,false,x.message)}
 for(const v of['due','leases','end','build'])try{a2.run("ui.rent='"+v+"';V.rent()")}catch(x){ok('صفحة العقارات '+v,false,x.message)}
 R("db=JSON.parse(keep[0]);form=keep[1];modal=keep[2];IX=null;ui.rent='due';persist();render()")}
 for(const v of['home','stall','family','fund','utils','rent','debts','cash','reports','msg','settings'])try{a2.run(`V.${v}()`)}catch(x){ok('عرض '+v,false,x.message)}
