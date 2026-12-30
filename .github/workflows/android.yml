@@ -1,0 +1,66 @@
+# يبني تطبيق أندرويد ويجربه على جهاز افتراضي: بدون إنترنت، ثم عودة الشبكة والمزامنة
+name: Android app
+on:
+  push:
+    branches: [main]
+    paths: ['android/**', 'test/android-e2e.mjs', '.github/workflows/android.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: android
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 21, cache: gradle }
+      - run: npm ci
+      - run: npx cap sync android
+      - name: Build app
+        run: |
+          mkdir -p out && chmod +x android/gradlew
+          (cd android && ./gradlew assembleDebug -Pvc=${{ github.run_number }} --console=plain)
+          cp android/app/build/outputs/apk/debug/app-debug.apk out/shahd.apk
+      - name: Build offline-test copy (talks only to a local fake server)
+        run: |
+          echo "window.CLOUD={url:'http://127.0.0.1:5178',key:'local-test'}" > android/app/src/main/assets/public/config.js
+          node -e "const f='android/app/src/main/assets/capacitor.config.json',fs=require('fs'),c=JSON.parse(fs.readFileSync(f));c.android={...c.android,allowMixedContent:true};fs.writeFileSync(f,JSON.stringify(c))"
+          mkdir -p android/app/src/debug
+          echo '<manifest xmlns:android="http://schemas.android.com/apk/res/android"><application android:usesCleartextTraffic="true"/></manifest>' > android/app/src/debug/AndroidManifest.xml
+          (cd android && ./gradlew assembleDebug --console=plain)
+          cp android/app/build/outputs/apk/debug/app-debug.apk out/test.apk
+      - uses: actions/upload-artifact@v7
+        with: { name: shahd-android, path: out/shahd.apk, if-no-files-found: error }
+      - uses: actions/upload-artifact@v7
+        with: { name: offline-test, path: out/test.apk, if-no-files-found: error, retention-days: 1 }
+  try:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - uses: actions/download-artifact@v8
+        with: { path: apk, merge-multiple: true }
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: ReactiveCircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: node test/android-e2e.mjs
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: screenshots, path: shots, retention-days: 7 }
