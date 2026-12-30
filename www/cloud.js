@@ -22,9 +22,15 @@ const setSess=j=>{S={...S,access:j.access_token,refresh:j.refresh_token,exp:Date
 const DOM='@phone.invalid',mail=x=>x.includes('@')?x:local(x)+DOM,byPhone=m=>String(m||'').endsWith(DOM);
 const pwd=(x,m)=>byPhone(m)?x.replace(/[٠-٩۰-۹]/g,latin):x;/* أرقام عربية أو إنجليزية سواء */
 const grant=(m,p)=>http('/auth/v1/token?grant_type=password',{email:m,password:pwd(p,m)});
+/* الدخول المباشر: المتصفح يسأل المستخدم مرة هل يحفظ كلمة المرور، ثم يعطيها للنظام عند الفتح. لا نحفظها نحن في أي مكان */
+const CR=()=>typeof PasswordCredential==='function'&&navigator.credentials?.get?navigator.credentials:null,loginId=()=>byPhone(S?.email)?S.email.replace(DOM,''):S?.email||'';
+const savePw=async p=>{try{const c=CR(),id=loginId();if(c&&id)await c.store(new PasswordCredential({id,password:p,name:S.me?.name||id}))}catch{}};
+let quit=false;/* بعد تسجيل الخروج لا دخول تلقائي حتى تُفتح الصفحة من جديد */
+async function autoIn(){const c=CR(),free=()=>!quit&&!me&&!S?.access&&screen==='login'&&!val('c_e')&&!val('c_p');if(!c||!free())return;let k=null;try{k=await c.get({password:true,mediation:'optional'})}catch{}
+ if(k?.type!=='password'||!k.password||!free())return;await run(async busy=>{busy();toast('جارٍ الدخول بكلمة المرور المحفوظة…');setSess(await grant(mail(k.id),k.password));await after()})}
 let refreshing=null;
 const refresh=()=>refreshing??=(async()=>{try{setSess(await http('/auth/v1/token?grant_type=refresh_token',{refresh_token:S.refresh}));await keep()}
- catch(x){if([400,401,403].includes(x.status)){S.access=S.refresh='';await keep();me=null;screen='login';render();toast('انتهت الجلسة، سجّل الدخول من جديد. بياناتك محفوظة على الجهاز',1)}throw x}finally{refreshing=null}})();
+ catch(x){if([400,401,403].includes(x.status)){S.access=S.refresh='';await keep();me=null;screen='login';render();toast('انتهت الجلسة، سجّل الدخول من جديد. بياناتك محفوظة على الجهاز',1);setTimeout(autoIn,300)}throw x}finally{refreshing=null}})();
 async function rpc(fn,args){if(!S?.access)throw Error('NO_AUTH');if(S.exp-Date.now()<60000)await refresh();
  try{return await http('/rest/v1/rpc/'+fn,args,S.access)}catch(x){if(x.status!==401)throw x;await refresh();return http('/rest/v1/rpc/'+fn,args,S.access)}}
 
@@ -153,7 +159,7 @@ const weak=p=>/^(.)\1+$/.test(p)||'01234567890123456789'.includes(p)||'987654321
 
 if(on){Object.assign(A,{
  cSync(){state='';sync()},cSwap(){screen=screen==='login'?'signup':'login';render()},cTeam(){team=null;render()},
- cIn:()=>run(async busy=>{if(!val('c_e')||!val('c_p'))return toast('اكتب رقم الجوال وكلمة المرور',1);busy();setSess(await grant(mail(val('c_e')),val('c_p')));await after()}),
+ cIn:()=>run(async busy=>{if(!val('c_e')||!val('c_p'))return toast('اكتب رقم الجوال وكلمة المرور',1);busy();const p=val('c_p');setSess(await grant(mail(val('c_e')),p));await after();savePw(p)}),
  cUp:()=>run(async busy=>{if(val('c_p').length<8)return toast('كلمة المرور 8 خانات على الأقل',1);if(val('c_n').length<2)return toast('اكتب اسمك',1);
   const body={email:val('c_e'),password:val('c_p'),data:{name:val('c_n'),code:val('c_c').toUpperCase()}};
   if(!body.data.code&&!await new Promise(r=>ask('عائلة جديدة','ستُنشأ عائلة جديدة تكون أنت مديرها، وتُرفع إليها أي بيانات على هذا الجهاز. إذا دعاك أحد فارجع واكتب رمز الدعوة.','نعم، أنا المدير',()=>r(true),false)))return;
@@ -167,20 +173,20 @@ if(on){Object.assign(A,{
  acS(){form({title:'إضافة مستخدم للعمل',wide:1,ok:'إنشاء الحساب',v:{},fields:[{k:'name',l:'الاسم',req:1,full:1},phF,...permF()],check:phC,save:async v=>{const r=await account(v.name.trim(),{p_phone:local(v.phone),p_name:v.name.trim()});if(r)try{await rpc('app_team_set',{p_user:r.id,p_name:v.name.trim(),p_admin:!!v.admin,p_active:true,p_perms:permV(v)});team=null;render()}catch(x){toast('أُنشئ الحساب، لكن لم تُحفظ صلاحياته. عدّلها من القائمة. '+msg(x),1)}}})},
  cPw(){form({title:'تغيير كلمة المرور',ok:'تغيير',v:{old:'',a:'',b:''},fields:[{k:'old',l:'كلمة المرور الحالية',t:'password',req:1,full:1},{k:'a',l:'كلمة المرور الجديدة (8 خانات أو أكثر، ويمكن أن تكون أرقاماً)',t:'password',req:1,full:1},{k:'b',l:'أعد كتابة الجديدة',t:'password',req:1,full:1}],
   check:v=>{const p=pwd(v.a.trim(),S.email);return p.length<8?'كلمة المرور الجديدة 8 خانات على الأقل':weak(p)?'كلمة المرور سهلة التخمين. اختر أرقاماً غير متسلسلة':v.a.trim()!==v.b.trim()?'الكلمتان غير متطابقتين':''},
-  save:async v=>{try{if(!S.email)await refresh();setSess(await grant(S.email,v.old.trim()));await keep();const u=await http('/auth/v1/user',{password:pwd(v.a.trim(),S.email),data:{tmp:false}},S.access,'PUT');S.meta=u?.user_metadata||{...S.meta,tmp:false};await keep();render();toast('تم تغيير كلمة المرور')}catch(x){if(x.code==='invalid_credentials'){A.cPw();toast('كلمة المرور الحالية غير صحيحة',1)}else toast(msg(x),1)}}})},
+  save:async v=>{try{if(!S.email)await refresh();setSess(await grant(S.email,v.old.trim()));await keep();const u=await http('/auth/v1/user',{password:pwd(v.a.trim(),S.email),data:{tmp:false}},S.access,'PUT');S.meta=u?.user_metadata||{...S.meta,tmp:false};await keep();render();toast('تم تغيير كلمة المرور');savePw(v.a.trim())}catch(x){if(x.code==='invalid_credentials'){A.cPw();toast('كلمة المرور الحالية غير صحيحة',1)}else toast(msg(x),1)}}})},
  cDel(id){const u=team?.find(x=>x.id===id);if(!u)return;if(!(S.me?.v>=7))return toast('شغّل ملف schema.sql المحدّث في Supabase أولاً',1);ask('حذف المستخدم','حذف حساب '+u.name+' نهائياً؟ لن يستطيع الدخول بعدها. سجله في العائلة وحركاته المالية تبقى كما هي.','حذف',async()=>{try{await rpc('app_team_del',{p_user:id});toast('تم حذف حساب '+u.name)}catch(x){toast(msg(x),1)}team=null;render()})},
  cRetry:()=>run(after),
  cOut:()=>{S=null;made=[];failed=[];inv='';store.del('cloud');screen='login';render()},
- async lock(){closeM();await sync();const n=diff().filter(x=>x.c!=='log').length;ask('تسجيل الخروج',n?`يوجد ${n} تعديل لم يُرفع بعد وسيضيع إذا خرجت الآن! هل أنت متأكد من تسجيل الخروج؟`:'هل أنت متأكد من تسجيل الخروج؟','خروج',async()=>{const t=S?.access;http('/auth/v1/logout?scope=local',{},t).catch(()=>{});await drop()})},
+ async lock(){closeM();await sync();const n=diff().filter(x=>x.c!=='log').length;ask('تسجيل الخروج',n?`يوجد ${n} تعديل لم يُرفع بعد وسيضيع إذا خرجت الآن! هل أنت متأكد من تسجيل الخروج؟`:'هل أنت متأكد من تسجيل الخروج؟','خروج',async()=>{const t=S?.access;quit=true;CR()?.preventSilentAccess?.().catch(()=>{});http('/auth/v1/logout?scope=local',{},t).catch(()=>{});await drop()})},
  cUser(id){const u=team.find(x=>x.id===id);form({title:'صلاحيات '+u.name,wide:1,v:{name:u.name,admin:u.admin,active:u.active,...Object.fromEntries(Object.keys(PERMS).map(k=>['p_'+k,!!u.perms?.[k]]))},fields:[{k:'name',l:'الاسم',req:1,full:1},{k:'active',l:'الحساب فعّال',t:'chk',full:1},...permF()],
   save:async v=>{try{await rpc('app_team_set',{p_user:id,p_name:v.name,p_admin:!!v.admin,p_active:!!v.active,p_perms:permV(v)});toast('تم حفظ الصلاحيات');team=null;render();sync()}catch(x){toast(msg(x),1)}}})}
  });
  addEventListener('online',()=>sync());document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});setInterval(()=>{if(!document.hidden)sync()},20000)}
 
-return{on,old,accounts,msg:x=>msg(x),proof:async q=>{await rpc('app_proof',{p:q});sync()},tmp:()=>!!S?.meta?.tmp,mine:()=>S?.mine,
+return{on,old,autoIn,accounts,msg:x=>msg(x),proof:async q=>{await rpc('app_proof',{p:q});sync()},tmp:()=>!!S?.meta?.tmp,mine:()=>S?.mine,
  /* بلا أي صلاحية من المدير: شاشة «بياناتي» فقط */
  viewer:()=>on&&!!me&&!me.admin&&!Object.values(me.perms).some(Boolean),ver:()=>S?.me?.v||0,gate,chip,usersHTML,accGrp,sync,
- async boot(){if(!on)return;S=await store.get('cloud');shadow=await store.get('shadow')||{};if(S?.linked&&S.access&&S.me){setMe(S.me);setTimeout(sync,50)}else if(S?.access&&!S.linked){screen='wait';setTimeout(()=>run(after),50)}},
+ async boot(){if(!on)return;S=await store.get('cloud');shadow=await store.get('shadow')||{};if(S?.linked&&S.access&&S.me){setMe(S.me);setTimeout(sync,50)}else if(S?.access&&!S.linked){screen='wait';setTimeout(()=>run(after),50)}else setTimeout(autoIn,200)},
  dirty(){if(!on||!me)return;clearTimeout(timer);timer=setTimeout(sync,400)},
  /* ينتظر رقم السند من الخادم لثوانٍ قليلة ثم يكمل بدونه */
  settled:()=>Promise.race([sync(),new Promise(r=>setTimeout(r,4000))])}

@@ -521,4 +521,12 @@ R("[db.leases,db.tx]=TB");
 for(const v of['due','leases','end','build'])try{a2.run("ui.rent='"+v+"';V.rent()")}catch(x){ok('صفحة العقارات '+v,false,x.message)}
 R("db=JSON.parse(keep[0]);form=keep[1];modal=keep[2];IX=null;ui.rent='due';persist();render()")}
 for(const v of['home','stall','family','fund','utils','rent','debts','cash','reports','msg','settings'])try{a2.run(`V.${v}()`)}catch(x){ok('عرض '+v,false,x.message)}
+/* الدخول المباشر بكلمة مرور يحفظها المتصفح */
+{let V=null;const open=async()=>{const d=await device();d.run("globalThis.PSA=0;globalThis.PasswordCredential=function(o){Object.assign(this,o,{type:'password'})}");d.c=d.run('globalThis');d.c.navigator.credentials={get:async()=>V,store:async c=>{V=c},preventSilentAccess:async()=>{d.run('PSA++')}};return d},w=t=>new Promise(r=>setTimeout(r,t));
+ let d=await open();await w(250);ok('بلا كلمة محفوظة تبقى شاشة الدخول',d.run('!me'));
+ await d.act('cIn',acc('admin'));ok('بعد الدخول يُعرض على المتصفح حفظ الكلمة',d.run('!!me')&&V?.id==='admin@example.test'&&V.password==='test-pass-1');
+ d.vals={};await d.run('A.lock()');for(let i=0;i<40&&d.run('!!me');i++)await w(50);await d.run('Cloud.autoIn()');await w(100);ok('بعد الخروج لا دخول تلقائي',d.run('!me&&PSA===1'));
+ d=await open();d.vals={c_e:'x'};await w(300);ok('لا يقاطع من يكتب بيانات أخرى',d.run('!me'));
+ d=await open();for(let i=0;i<60&&!d.run('!!me');i++)await w(50);ok('فتح الصفحة يُدخل مباشرة بالكلمة المحفوظة',d.run('me?.name')==='المدير',JSON.stringify([...d.log]));
+ V={...V,password:'wrong'};d=await open();await w(400);ok('كلمة محفوظة قديمة لا تُدخل',d.run('!me')&&String([...d.log].at(-1)).includes('غير صحيحة'),JSON.stringify([...d.log]))}
 console.log(fails?`\n${fails} FAILED`:'\nALL PASSED');process.exit(fails?1:0);
