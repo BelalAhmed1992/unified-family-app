@@ -377,5 +377,25 @@ a2.run("LOGOS={co:'C',re:'R'}");ok('الشعار في الفاتورة وليس 
 ok('الدعاء الافتراضي الجديد',a2.run("blank().settings.dua.includes('الحاج احمد حسن أبو هاني')"));
 await a2.do("db.settings.dua=DUA0;persist()");await a2.do("render();persist()");ok('الدعاء القديم المحفوظ يُستبدل ويصل للخادم',a2.run("db.settings.dua===DUA")&&(await B.pg.query("select data->>'dua' d from app_records where coll='settings'")).rows[0].d.includes('احمد حسن'));
 a2.run("db.settings.dua='نص خاص';render()");ok('النص الخاص لا يتغير',a2.run("db.settings.dua")==='نص خاص');a2.run("db.settings.dua=DUA");
+{/* العقارات: وحدات وعقود وتجديد وإخلاء */
+const R=x=>a2.run('(()=>{'+x+'})()');
+ok('نهاية العقد باليوم',R("return [lEnd({sd:'2027-03-15',months:12}),lEnd({sd:'2027-01-01',months:12}),lEnd({sd:'2027-01-31',months:1}),lEnd({sd:'2028-02-29',months:12}),lEnd({start:'2027-01',months:0})].join()")==='2028-03-14,2027-12-31,2027-02-28,2029-02-28,');
+R("globalThis.keep=[JSON.stringify(db),form,modal,P];globalThis.FM=null;form=o=>{FM=o};A.build('');FM.save({name:'عمارة الاختبار',address:'غزة',plot:'11',block:'22'});const b=db.buildings.at(-1);globalThis.BB=b.id;A.unit(b.id);FM.save({type:'شقة',name:'1، 2,3',floor:'الأول',dir:'الشمالي',rent:500})");
+ok('إضافة عدة وحدات مرة واحدة',R("return db.buildings.at(-1).units.map(uLabel).join()")==='شقة 1,شقة 2,شقة 3');
+R("const sd=addM(thisM(),-1)+'-01',u=db.buildings.at(-1).units[0];A.lease('new:'+BB+':'+u.id);const v={...FM.v,pid:'new:مستأجر <b>س</b>',nid:'912345678',ph:'0599111222',sd,day:1,months:2,rent:500,adv:500,advm:1,acc:'cash',dep:200,xt:'شرط خاص',lname:'ممثل'};globalThis.V0=FM.v.rent;const C=cashOf({book:'rent'}).ILS||0;FM.save(v);globalThis.LL=db.leases.at(-1).id;globalThis.DC=(cashOf({book:'rent'}).ILS||0)-C");
+ok('إيجار الوحدة يُعبأ وحده',a2.run('V0')===500);
+ok('المقبوض عند التوقيع يدخل الحساب والتأمين لا يدخل',a2.run('DC')===500&&R("return lDue(db.leases.at(-1)).ILS")===500,R("return JSON.stringify(lDue(db.leases.at(-1)))"));
+ok('الوحدة مؤجرة والباقي فارغ',R("const b=db.buildings.at(-1);return b.units.map(u=>uLease(b,u)?1:0).join('')")==='100');
+ok('العقد يظهر في قائمة التجديد',R("return endSoon().some(l=>l.id===LL)"));
+const h=R("return leaseHTML(db.leases.at(-1))");ok('العقد المطبوع معبأ وآمن',['912345678','شقة 1','الشمالي','عمارة الاختبار'.slice(6),'خمس','شرط خاص','شقة للسكن العائلي','التأمين','شهران'].every(x=>h.includes(x))&&!h.includes('<b>س</b>')&&!h.includes('{')&&!h.includes('undefined')&&!h.includes('NaN'));
+const e0=R("return leaseHTML({})");ok('النموذج الفارغ منقط وكامل البنود',e0.includes('شقة للسكن العائلي / حاصل تجاري')&&(e0.match(/<li>/g)||[]).length===12&&!/undefined|NaN|\{/.test(e0));
+R("A.lease('ren:'+LL);globalThis.RV=FM.v;FM.save({...FM.v,acc:'no'})");
+ok('التجديد يبدأ من اليوم التالي وينقل البيانات',R("const o=db.leases.find(l=>l.id===LL),n=db.leases.at(-1);return RV.sd===nextDay(lEnd(o))&&n.nid==='912345678'&&o.ren===n.id&&n.uid===o.uid&&!endSoon().includes(o)"));
+ok('الإيجار لا يُحسب مرتين بعد التجديد',R("return settle(db.leases.at(-1).pid,'rent','us',addM(thisM(),1)).rows.filter(r=>r.c.month).length")===3);
+R("A.leaseO(db.leases.at(-1).id);FM.save({date:addM(thisM(),2)+'-10',dback:true})");
+ok('الإخلاء يفرّغ الوحدة ويرجع التأمين',R("const b=db.buildings.at(-1),l=db.leases.at(-1);return !uLease(b,b.units[0])&&l.ended===addM(thisM(),2)&&!!l.depb"));
+ok('عقد قديم بلا وحدة يُطابق بالاسم',R("const b=db.buildings.at(-1);db.leases.push({id:'old1',pid:db.leases.at(-1).pid,bid:b.id,unit:'2',cur:'ILS',start:thisM(),months:12,day:1,rents:[{from:thisM(),v:300}]});return uLease(b,b.units[1])?.id==='old1'"));
+for(const v of['due','leases','end','build'])try{a2.run("ui.rent='"+v+"';V.rent()")}catch(x){ok('صفحة العقارات '+v,false,x.message)}
+R("db=JSON.parse(keep[0]);form=keep[1];modal=keep[2];IX=null;ui.rent='due';persist();render()")}
 for(const v of['home','stall','family','fund','utils','rent','debts','cash','reports','msg','settings'])try{a2.run(`V.${v}()`)}catch(x){ok('عرض '+v,false,x.message)}
 console.log(fails?`\n${fails} FAILED`:'\nALL PASSED');process.exit(fails?1:0);
