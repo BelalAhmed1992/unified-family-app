@@ -454,6 +454,20 @@ ok('المنتهي عقده وعليه يظهر وحده بمبلغه',R("return
 ok('قائمة المنتهي عقده وعليه',R("const h=V.rent();return h.includes('4,500')&&h.includes('data-a=\"payO\"')&&!h.includes('undefined')"));
 R("A.payO('w1');globalThis.PO=FM.v;addTx({dir:'in',cat:'receipt',book:'rent',pid:PA,lid:'w1',amt:2500});IX=null");ok('القبض يسدد العقد المنتهي فيختفي',R("return PO.amt===2500&&PO.lid==='w1'&&endOwe().map(l=>l.id).join()==='w2'"));
 R("ui.rent='end';V.rent();ui.payF='all';[db.leases,db.tx]=TB;IX=null");
+/* أرصدة الناس عندنا */
+R("globalThis.TB=[db.charges,db.tx];db.charges=[...db.charges];db.tx=[...db.tx];ui.db=ui.dq=ui.dz='';IX=null;globalThis.G0=cashOf({book:'general'}).ILS||0;balForm('');FM.save({...FM.v,pid:'new:صاحب رصيد',amt:700,note:'باقي حساب قديم'});balForm('');FM.save({...FM.v,pid:'new:صاحب رصيد',amt:300,note:'أمانة',cash:'in'});globalThis.BC=db.charges.slice(-2);globalThis.BP=BC[0].pid;IX=null");
+ok('إضافة رصيد مع ملاحظة',R("return allDue(BP,'them').ILS===1000&&BC[0].pid===BC[1].pid&&BC[0].note==='باقي حساب قديم'&&r2((cashOf({book:'general'}).ILS||0)-G0)===300"));
+R("ui.debts='them'");ok('شاشة الأرصدة تعرض الملاحظات',R("const h=V.debts();return h.includes('باقي حساب قديم')&&h.includes('أمانة')&&!h.includes('undefined')&&!h.includes('NaN')"));
+R("addTx({dir:'out',cat:'payout',book:'general',pid:BP,amt:400});globalThis.BT1=db.tx.at(-1);IX=null;balForm('',BC[0]);globalThis.C6=[FM.check({...FM.v,amt:399}),FM.check({...FM.v,amt:500})];FM.save({...FM.v,amt:500,note:'ملاحظة معدلة'});IX=null");
+ok('تعديل الرصيد وملاحظته',R("return !!C6[0]&&!C6[1]&&allDue(BP,'them').ILS===400&&BC[0].note==='ملاحظة معدلة'"));
+R("const k=receipt;receipt=()=>{};balPay(BT1.id);globalThis.C7=[FM.check({...FM.v,amt:801}),FM.check({...FM.v,amt:800})];FM.save({...FM.v,amt:100});receipt=k;IX=null");
+ok('تعديل ما استلمه',R("return !!C7[0]&&!C7[1]&&allDue(BP,'them').ILS===700"));
+R("balForm('',BC[1]);globalThis.C8=FM.v.cash;FM.save({...FM.v,cash:'old'});IX=null");ok('إلغاء دخول الخزينة',R("return C8==='in'&&!db.tx.some(t=>t.ref===BC[1].id)&&allDue(BP,'them').ILS===700"));
+ok('كشف الرصيد',R("let D;const k=docModal;docModal=d=>{D=d};balStmt(BP);docModal=k;return D.rows.length===3&&D.total[1].includes('700')"));
+ok('حق المالك يظهر مع الأرصدة',R("return owedList().some(x=>x.p.id===OB.terms[0].pid&&x.rent.ILS>0)"));
+R("ui.dz='all';V.debts();ui.dz='';ui.dq='معدلة'");ok('إكسل الأرصدة فيه الملاحظات',R("const a=owedRows();return a.some(r=>r[2]==='ملاحظة معدلة'&&r[5]===500)&&a.some(r=>r[2].includes('الإيجارات'))&&a.every(r=>r.length===7)"));
+ok('البحث بالملاحظة',R("return V.debts().includes('صاحب رصيد')"));
+R("ui.dq='';ui.debts='us';V.debts();[db.charges,db.tx]=TB;IX=null");
 /* حذف عقد عليه دفعات */
 R("globalThis.TB=[db.leases,db.tx];db.leases=[...db.leases];db.leases.push({id:'z1',pid:PA,bid:SB.id,unit:'z',cur:'ILS',rents:[{from:'2020-01',v:100}],start:'2020-01',sd:'2020-01-01',months:1,day:1,ended:'2020-01'});db.tx=[...db.tx];addTx({dir:'in',cat:'receipt',book:'rent',pid:PA,lid:'z1',amt:100});db.tx.push({id:'old1',dir:'in',cat:'receipt',book:'rent',pid:PA,cur:'ILS',acc:'cash',st:'ok',amt:70,month:'2020-01',date:'2020-01-05'});globalThis.N0=db.tx.length;const k=ask;ask=(a,b,c,f)=>{globalThis.MSG=b;f()};A.leaseDel('z1');ask=k");
 ok('حذف العقد يحذف دفعاته وحدها',R("return !db.leases.some(l=>l.id==='z1')&&db.leases.length===3&&db.tx.length===N0-2&&MSG.includes('170')&&db.tx.some(t=>t.lid==='s1')&&db.tx.some(t=>t.lid==='o1')"),a2.run('MSG'));
