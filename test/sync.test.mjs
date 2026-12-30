@@ -395,6 +395,12 @@ ok('الإيجار لا يُحسب مرتين بعد التجديد',R("return s
 R("A.leaseO(db.leases.at(-1).id);FM.save({date:addM(thisM(),2)+'-10',dback:true})");
 ok('الإخلاء يفرّغ الوحدة ويرجع التأمين',R("const b=db.buildings.at(-1),l=db.leases.at(-1);return !uLease(b,b.units[0])&&l.ended===addM(thisM(),2)&&!!l.depb"));
 ok('عقد قديم بلا وحدة يُطابق بالاسم',R("const b=db.buildings.at(-1);db.leases.push({id:'old1',pid:db.leases.at(-1).pid,bid:b.id,unit:'2',cur:'ILS',start:thisM(),months:12,day:1,rents:[{from:thisM(),v:300}]});return uLease(b,b.units[1])?.id==='old1'"));
+R("A.build('');FM.save({name:'عقار العدد',nf:3,ns:2});globalThis.CB=db.buildings.at(-1)");
+ok('عدد الشقق والحواصل ينشئ الوحدات',R("return CB.units.map(uLabel).join()")==='شقة 1,شقة 2,شقة 3,حاصل 1,حاصل 2');
+R("db.leases.push({id:'cn1',pid:db.people[0].id,bid:CB.id,unit:'1',cur:'ILS',start:thisM(),months:12,day:1,rents:[{from:thisM(),v:300}]});CB.units.find(u=>u.name==='2').name='5';A.build(CB.id);globalThis.CK=[FM.v.nf,FM.v.ns,FM.check({nf:2,ns:2}),FM.check({nf:3.5,ns:2}),FM.check({nf:4,ns:2})];FM.save({name:'عقار العدد',nf:4,ns:2})");
+ok('زيادة العدد تكمل الناقص، والتقليل لا يحذف',R("return CK[0]===3&&CK[1]===2&&!!CK[2]&&!!CK[3]&&!CK[4]&&CB.units.filter(u=>u.type==='شقة').map(u=>u.name).join()==='1,5,3,2'"),R("return JSON.stringify([CK,CB.units])"));
+ok('الفارغ والمؤجر لكل نوع بلا تكرار',R("const x=uStat([CB]);return JSON.stringify([x.all,x.on,x.t['شقة'],x.t['حاصل']])")==='[6,1,{"all":4,"on":1},{"all":2,"on":0}]');
+ok('تصفية الفارغ',R("ui.rent='build';ui.rentF='off';const a=V.rent();ui.rentF='on';const b=V.rent();ui.rentF='all';return a.includes('حاصل 2')&&!b.includes('حاصل 2')&&b.includes('شقة 1')"));
 for(const v of['due','leases','end','build'])try{a2.run("ui.rent='"+v+"';V.rent()")}catch(x){ok('صفحة العقارات '+v,false,x.message)}
 R("db=JSON.parse(keep[0]);form=keep[1];modal=keep[2];IX=null;ui.rent='due';persist();render()")}
 for(const v of['home','stall','family','fund','utils','rent','debts','cash','reports','msg','settings'])try{a2.run(`V.${v}()`)}catch(x){ok('عرض '+v,false,x.message)}
