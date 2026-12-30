@@ -468,6 +468,16 @@ ok('حق المالك يظهر مع الأرصدة',R("return owedList().some(x=
 R("ui.dz='all';V.debts();ui.dz='';ui.dq='معدلة'");ok('إكسل الأرصدة فيه الملاحظات',R("const a=owedRows();return a.some(r=>r[2]==='ملاحظة معدلة'&&r[5]===500)&&a.some(r=>r[2].includes('الإيجارات'))&&a.every(r=>r.length===7)"));
 ok('البحث بالملاحظة',R("return V.debts().includes('صاحب رصيد')"));
 R("ui.dq='';ui.debts='us';V.debts();[db.charges,db.tx]=TB;IX=null");
+/* المياه والكهرباء من الوحدات المؤجرة */
+R("globalThis.TB=[db.leases,db.tx,db.charges,db.buildings];db.tx=[...db.tx];db.charges=[];db.buildings=[{id:'eb',name:'عمارة عداد',units:[{id:'e1',type:'شقة',name:'1'},{id:'e2',type:'حاصل',name:'2'}]}];const L=(id,p,u,x)=>({id,pid:p,bid:'eb',uid:u,unit:u,cur:'ILS',rents:[{from:thisM(),v:100}],start:thisM(),sd:thisM()+'-01',months:12,day:1,...x});db.leases=[L('z1',PA,'e1'),L('z2',PA,'e2'),L('z0',PB,'e1',{ended:'2020-01'})];IX=null;db.charges.push({id:'r0',book:'elec',kind:'reading',pid:PB,lid:'z0',uid:'e1',prev:0,curr:50,price:1,amt:50,date:'2020-01-01',time:''});A.reading();globalThis.E=[FM.v.src,FM.v.bid,FM.check({...FM.v,curr:9,prev:0}),FM.change('lid',{...FM.v,lid:'z1'}),FM.change('lid',{...FM.v,lid:'z2'}),FM.fields.find(f=>f.k==='uc').h({...FM.v})]");
+ok('القراءة تختار الوحدات المؤجرة فقط',R("return E[0]==='u'&&E[1]==='eb'&&!!E[2]&&E[5].includes('شقة 1')&&E[5].includes('حاصل 2')&&!E[5].includes('data-v=\"z0\"')"));
+ok('القراءة السابقة تتبع عداد الوحدة',R("return E[3].pid===PA&&E[3].prev===50&&E[4].prev===0"),R("return JSON.stringify([E[3],E[4]])"));
+R("FM.save({...FM.v,lid:'z1',pid:PA,prev:50,curr:80,price:2});IX=null;A.refill();FM.save({...FM.v,lid:'z2',pid:PA,amt:15});IX=null");
+ok('الفاتورة على المستأجر مع مكانه',R("const c=db.charges.at(-2);return c.pid===PA&&c.uid==='e1'&&c.amt===60&&c.place==='عمارة عداد - شقة 1'&&db.charges.at(-1).uid==='e2'&&bal(PA,'elec').ILS===60"));
+R("ui.utils='elec'");ok('الشاشة تعرض الوحدة',R("return V.utils().includes('عمارة عداد - شقة 1')"));
+R("A.reading(db.charges.at(-2).id)");ok('تعديل القراءة يبقي الوحدة',R("return FM.v.src==='u'&&FM.v.lid==='z1'&&!FM.check({...FM.v})"));
+R("A.reading();globalThis.E2=FM.check({...FM.v,src:'p',curr:5,prev:0});db.leases=[];A.reading();globalThis.E3=[FM.v.src,FM.fields.some(f=>f.k==='bid')]");ok('مشترك آخر، وبلا عقود يبقى الاختيار بالاسم',R("return !E2&&E3[0]==='p'&&!E3[1]"));
+R("ui.utils='loss';V.utils();ui.utils='water';V.utils();[db.leases,db.tx,db.charges,db.buildings]=TB;IX=null");
 /* حذف عقد عليه دفعات */
 R("globalThis.TB=[db.leases,db.tx];db.leases=[...db.leases];db.leases.push({id:'z1',pid:PA,bid:SB.id,unit:'z',cur:'ILS',rents:[{from:'2020-01',v:100}],start:'2020-01',sd:'2020-01-01',months:1,day:1,ended:'2020-01'});db.tx=[...db.tx];addTx({dir:'in',cat:'receipt',book:'rent',pid:PA,lid:'z1',amt:100});db.tx.push({id:'old1',dir:'in',cat:'receipt',book:'rent',pid:PA,cur:'ILS',acc:'cash',st:'ok',amt:70,month:'2020-01',date:'2020-01-05'});globalThis.N0=db.tx.length;const k=ask;ask=(a,b,c,f)=>{globalThis.MSG=b;f()};A.leaseDel('z1');ask=k");
 ok('حذف العقد يحذف دفعاته وحدها',R("return !db.leases.some(l=>l.id==='z1')&&db.leases.length===3&&db.tx.length===N0-2&&MSG.includes('170')&&db.tx.some(t=>t.lid==='s1')&&db.tx.some(t=>t.lid==='o1')"),a2.run('MSG'));
