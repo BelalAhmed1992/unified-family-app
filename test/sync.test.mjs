@@ -445,6 +445,12 @@ ok('عمولة نسبة ونصيب ثابت',R("return sj(500,{c:20,w:'v',f:50,s
 ok('عمولة ثابتة ونصيب نسبة',R("return sj(2000,{m:'v',c:200,w:'p',f:30,s:30},1000)")==='1600,400,120,120,160');
 ok('الاتفاق المحفوظ سابقاً يبقى بنفس المبالغ',R("return sj(1000,{c:10,f:3,s:2},1000)+' '+sj(1000,{m:'v',c:200,f:50,s:30},1000)")==='900,100,30,20,50 800,200,50,30,120');
 ok('الموظفان يأخذان العمولة كلها بلا سالب',R("return [33.33,0.05,777.77].every(a=>{const x=splitAmt(a,{c:15,w:'p',f:50,s:50},a);return x.sh>=0&&Math.abs(x.net+x.f+x.s+x.sh-a)<.001})"));
+/* عقد انتهى وعليه مبالغ */
+R("globalThis.TB=[db.leases,db.tx];db.tx=[];const a=addM(thisM(),-6);const L=(id,p,x)=>({id,pid:p,bid:SB.id,uid:'',unit:id,cur:'ILS',rents:[{from:a,v:1000}],start:a,sd:a+'-01',months:3,day:1,...x});db.leases=[L('w1',PA,{}),L('w2',PB,{ended:addM(a,1),out:addM(a,1)+'-28'}),L('w3',PA,{months:12}),L('w4',PB,{})];addTx({dir:'in',cat:'receipt',book:'rent',pid:PB,lid:'w4',amt:3000});addTx({dir:'in',cat:'receipt',book:'rent',pid:PA,lid:'w1',amt:500});IX=null;ui.rentO='';ui.pb=ui.pt=ui.pq='';ui.rent='pay';ui.payF='old'");
+ok('المنتهي عقده وعليه يظهر وحده بمبلغه',R("return endOwe().map(l=>l.id+lDue(l).ILS).sort().join()")==='w12500,w22000',R("return endOwe().map(l=>l.id+JSON.stringify(lDue(l))).join()"));
+ok('قائمة المنتهي عقده وعليه',R("const h=V.rent();return h.includes('4,500')&&h.includes('data-a=\"payO\"')&&!h.includes('undefined')"));
+R("A.payO('w1');globalThis.PO=FM.v;addTx({dir:'in',cat:'receipt',book:'rent',pid:PA,lid:'w1',amt:2500});IX=null");ok('القبض يسدد العقد المنتهي فيختفي',R("return PO.amt===2500&&PO.lid==='w1'&&endOwe().map(l=>l.id).join()==='w2'"));
+R("ui.rent='end';V.rent();ui.payF='all';[db.leases,db.tx]=TB;IX=null");
 /* حذف عقد عليه دفعات */
 R("globalThis.TB=[db.leases,db.tx];db.leases=[...db.leases];db.leases.push({id:'z1',pid:PA,bid:SB.id,unit:'z',cur:'ILS',rents:[{from:'2020-01',v:100}],start:'2020-01',sd:'2020-01-01',months:1,day:1,ended:'2020-01'});db.tx=[...db.tx];addTx({dir:'in',cat:'receipt',book:'rent',pid:PA,lid:'z1',amt:100});db.tx.push({id:'old1',dir:'in',cat:'receipt',book:'rent',pid:PA,cur:'ILS',acc:'cash',st:'ok',amt:70,month:'2020-01',date:'2020-01-05'});globalThis.N0=db.tx.length;const k=ask;ask=(a,b,c,f)=>{globalThis.MSG=b;f()};A.leaseDel('z1');ask=k");
 ok('حذف العقد يحذف دفعاته وحدها',R("return !db.leases.some(l=>l.id==='z1')&&db.leases.length===3&&db.tx.length===N0-2&&MSG.includes('170')&&db.tx.some(t=>t.lid==='s1')&&db.tx.some(t=>t.lid==='o1')"),a2.run('MSG'));
