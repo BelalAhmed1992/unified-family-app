@@ -1,21 +1,5 @@
-// أجهزة وهمية تشغّل كود التطبيق نفسه مقابل قاعدة البيانات نفسها، ببيانات وهمية
-import vm from 'node:vm';import fs from 'node:fs';import path from 'node:path';import {backend,root} from './mock-server.mjs';
-const B=await backend();let fails=0;const ok=(n,c,x='')=>{if(!c)fails++;console.log((c?'PASS ':'FAIL ')+n,c?'':x)};
-const html=fs.readFileSync(path.join(root,'www/index.html'),'utf8'),i=html.indexOf('<script>window.HOSTED'),main=html.slice(i+8,html.indexOf('</script>',i)),cloud=fs.readFileSync(path.join(root,'www/cloud.js'),'utf8');
-async function device(disk={},cloudOn=true){
- const el=()=>({style:{},dataset:{},classList:{toggle(){}},addEventListener(){},append(){},remove(){},click(){},focus(){},contains:()=>false,querySelector:()=>el(),querySelectorAll:()=>[],setAttribute(){}});
- const D={online:true,loseReply:false,vals:{},disk};
- const dcl=[];const c={document:{...el(),readyState:'loading',addEventListener:(n,f)=>{if(n==='DOMContentLoaded')dcl.push(f)},documentElement:el(),body:el(),head:el(),activeElement:el(),createElement:el,getElementById:k=>k in D.vals?{value:D.vals[k]}:null},console:{log:console.log,error(){}},location:{hash:'#home',protocol:'file:'},navigator:{},addEventListener(){},scrollTo(){},scrollY:0,
-  setTimeout:(f,t)=>{const x=setTimeout(f,t);x.unref?.();return x},clearTimeout,setInterval:()=>0,AbortController,
-  localStorage:new Proxy(disk,{get:(o,k)=>k==='getItem'?x=>o[x]??null:k==='setItem'?(x,v)=>{o[x]=v}:k==='removeItem'?x=>{delete o[x]}:o[k]}),
-  TextEncoder,TextDecoder,Blob,URL,Response,FileReader:class{},CLOUD:cloudOn?{url:'http://x',key:'k'}:{},
-  fetch:async(u,o)=>{if(!D.online)throw new TypeError('offline');const[s,j]=await B.call(u,JSON.parse(o.body),o.headers.Authorization);if(D.loseReply&&u.includes('app_push')){D.loseReply=false;throw new TypeError('lost')}return{ok:s<300,status:s,text:async()=>j==null?'':JSON.stringify(j)}}};
- c.window=c;vm.createContext(c);vm.runInContext(main,c);vm.runInContext(cloud,c);c.document.readyState='interactive';dcl.forEach(f=>f());D.run=s=>vm.runInContext(s,c);
- D.do=async(s)=>{D.run(s);await D.sync()};D.sync=async()=>{await D.run('Cloud.sync()');await D.run('Cloud.sync()')};
- D.act=async(a,v={})=>{D.vals=v;await D.run(`A.${a}()`);await D.sync()};
- D.run('ask=(a,b,c,f)=>f()');D.log=D.run('(()=>{const L=[];const o=toast;toast=(m,x)=>{L.push(m)};return L})()');
- await new Promise(r=>setTimeout(r,120));return D}
-const acc=(n)=>({c_e:n+'@example.test',c_p:'test-pass-1'});
+// اختبار المزامنة والحسابات
+import fs from 'node:fs';import path from 'node:path';import {root} from './mock-server.mjs';import {B,ok,device,acc,fails} from './device.mjs';
 
 // 1. المدير: جهاز فيه بيانات قديمة ينشئ عائلة فتُرفع
 const a=await device();
@@ -58,7 +42,7 @@ a.online=s2.online=false;
 await a.do(`mutate('x',()=>{db.people[0].address='عنوان جديد'})`);await s2.do(`mutate('x',()=>{db.people[0].members=9})`);await b.do(`mutate('x',()=>{db.people[0].phone='0590000099';db.people[0].nid=''})`);
 a.online=s2.online=true;await a.sync();await s2.sync();await a.sync();
 const pj=`(p=>[p.address,p.members,p.phone,p.nid].join('|'))(db.people[0])`;
-ok('دمج التعديلات المتزامنة',a.run(pj)==='عنوان جديد|9|0590000099|111111111'&&a.run(pj)===s2.run(pj),a.run(pj)+' / '+s2.run(pj));
+ok('دمج التعديلات المتزامنة، والبائع لا يغيّر جوالاً مسجلاً',a.run(pj)==='عنوان جديد|9|0590000001|111111111'&&a.run(pj)===s2.run(pj),a.run(pj)+' / '+s2.run(pj));
 
 // 5. ضياع رد الخادم لا يكرر الحركة
 a.loseReply=true;await a.do(`mutate('x',()=>addTx({dir:'out',cat:'expense',amt:3,book:'stall',id:'lost1'}))`);await a.sync();
@@ -253,7 +237,7 @@ a2.run("MD=''");a2.run("team0=null");await a2.run("Cloud.usersHTML()");await new
 const o1=await newAcc(['0590000055','27418365']),o3=await newAcc(rs);ok('كلمة جديدة من المدير مع تغيير الرقم',rs[0]==='0590000056'&&o1.run('me')===null&&o3.run('me?.name')==='رب أسرة تجربة',rs.join());
 ok('إصدار كلمة جديدة يُنهي الجلسات القديمة',(await B.call('/auth/v1/token?grant_type=refresh_token',{refresh_token:JSON.parse(hd.disk[ck]).refresh}))[0]===400);
 // مستخدم للعمل برقم جواله، ثم ربطه بسجله
-await a2.run("A.acS()");a2.run("MD=''");await a2.run("F.save({name:'محاسب جديد',phone:'0590000070',p_stall:true})");const wk=PW(),wkd=await newAcc(wk);ok('إضافة مستخدم للعمل بصلاحياته',wkd.run("me.name+can('stall')+can('fund')")==='محاسب جديدtruefalse',wk.join());
+await a2.run("A.acS()");a2.run("MD=''");await a2.run("F.save({name:'محاسب جديد',phone:'0590000070',P_stall:['v','s']})");const wk=PW(),wkd=await newAcc(wk);ok('إضافة مستخدم للعمل بصلاحياته',wkd.run("me.name+can('stall')+can('fund')")==='محاسب جديدtruefalse',wk.join());
 await cd('fz:h','0590000070');await wkd.sync();ok('نفس الرقم يُربط بسجله دون حساب ثانٍ',wkd.run("me.link?.pid+can('stall')")==='fztrue');
 ok('المدير بالبريد لا تُغيَّر كلمته من هنا',/EMAIL_ACCOUNT/.test((await rpc(tokA(),'app_account',{p_phone:'0590000088',p_user:B.users.get('admin@example.test').id}))[1].message));
 // بحث الأصناف والفاتورة الحرارية

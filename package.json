@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "test": "node test/sync.test.mjs",
+    "test": "node test/sync.test.mjs && node test/perms.test.mjs",
     "web": "node test/web.mjs",
     "check": "node test/check-connection.mjs",
     "demo":"node test/mock-server.mjs",
